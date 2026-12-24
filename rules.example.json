@@ -7,33 +7,25 @@
         {
           "name": "🚀 节点选择",
           "type": "select",
-          "proxies": ["♻️ 自动选择", "DIRECT"],
           "includeAll": true
-        },
-        {
-          "name": "♻️ 自动选择",
-          "type": "url-test",
-          "url": "http://www.gstatic.com/generate_204",
-          "interval": 300
         },
         {
           "name": "🇭🇰 香港",
           "type": "url-test",
           "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b",
-          "url": "http://1.1.1.1/generate_204",
+          "url": "http://www.gstatic.com/generate_204",
           "interval": 300,
-          "tolerance": 50
+          "tolerance": 150
         },
         {
           "name": "🤖 AI",
           "type": "select",
-          "proxies": ["🚀 节点选择", "♻️ 自动选择"]
+          "proxies": ["🚀 节点选择", "🇭🇰 香港"]
         },
         {
           "name": "🐟 Final",
           "type": "select",
-          "proxies": ["🚀 节点选择", "DIRECT"],
-          "includeAll": true
+          "proxies": ["🚀 节点选择", "DIRECT"]
         }
       ],
       "rules": [

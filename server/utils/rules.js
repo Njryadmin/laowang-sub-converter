@@ -7,7 +7,6 @@ const __dirname = path.dirname(__filename)
 
 const GROUPS = {
     select: '🚀 节点选择',
-    auto: '♻️ 自动选择',
     direct: '🎯 全球直连',
     reject: '🛑 广告拦截',
     final: '🐟 漏网之鱼',
@@ -27,8 +26,7 @@ export const rulePresets = {
         name: 'Basic',
         description: 'Small, compatible rule set for general use.',
         groups: [
-            { name: GROUPS.select, type: 'select', proxies: [GROUPS.auto, 'DIRECT'] },
-            { name: GROUPS.auto, type: 'url-test', proxies: [], url: 'http://www.gstatic.com/generate_204', interval: 300 }
+            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true }
         ],
         rules: [
             `GEOIP,LAN,DIRECT`,
@@ -40,11 +38,10 @@ export const rulePresets = {
         name: 'Standard',
         description: 'Balanced rules for daily browsing, media, AI, ads and direct China traffic.',
         groups: [
-            { name: GROUPS.select, type: 'select', proxies: [GROUPS.auto, GROUPS.direct] },
-            { name: GROUPS.auto, type: 'url-test', proxies: [], url: 'http://www.gstatic.com/generate_204', interval: 300 },
-            { name: GROUPS.telegram, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.media, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
+            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
+            { name: GROUPS.telegram, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.media, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select] },
             { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
             { name: GROUPS.reject, type: 'select', proxies: ['REJECT'] },
             { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
@@ -80,10 +77,9 @@ export const rulePresets = {
         name: 'Developer',
         description: 'Rules for GitHub, package registries, cloud platforms and AI tools.',
         groups: [
-            { name: GROUPS.select, type: 'select', proxies: [GROUPS.auto, GROUPS.direct] },
-            { name: GROUPS.auto, type: 'url-test', proxies: [], url: 'http://www.gstatic.com/generate_204', interval: 300 },
-            { name: GROUPS.dev, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
+            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
+            { name: GROUPS.dev, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select] },
             { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
             { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
         ],
@@ -110,9 +106,8 @@ export const rulePresets = {
         name: 'Gaming',
         description: 'Low-latency groups for Steam, Epic, PlayStation, Xbox, Nintendo and Discord.',
         groups: [
-            { name: GROUPS.select, type: 'select', proxies: [GROUPS.auto, GROUPS.direct] },
-            { name: GROUPS.auto, type: 'url-test', proxies: [], url: 'http://www.gstatic.com/generate_204', interval: 150, tolerance: 50 },
-            { name: GROUPS.game, type: 'select', proxies: [GROUPS.auto, GROUPS.select] },
+            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
+            { name: GROUPS.game, type: 'select', proxies: [GROUPS.select] },
             { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
             { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
         ],
@@ -133,12 +128,11 @@ export const rulePresets = {
         name: 'Streaming',
         description: 'Dedicated groups for Netflix, Disney+, YouTube and Spotify.',
         groups: [
-            { name: GROUPS.select, type: 'select', proxies: [GROUPS.auto, GROUPS.direct] },
-            { name: GROUPS.auto, type: 'url-test', proxies: [], url: 'http://www.gstatic.com/generate_204', interval: 300 },
-            { name: GROUPS.netflix, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.disney, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.youtube, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
-            { name: GROUPS.spotify, type: 'select', proxies: [GROUPS.select, GROUPS.auto] },
+            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
+            { name: GROUPS.netflix, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.disney, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.youtube, type: 'select', proxies: [GROUPS.select] },
+            { name: GROUPS.spotify, type: 'select', proxies: [GROUPS.select] },
             { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
             { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
         ],
@@ -171,9 +165,8 @@ export const rulePresets = {
 //         "name": "My preset",
 //         "description": "Optional description shown in the UI.",
 //         "groups": [
-//           { "name": "Proxy", "type": "select", "proxies": ["Auto", "DIRECT"], "includeAll": true },
-//           { "name": "Auto", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
-//           { "name": "HK", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "interval": 300 }
+//           { "name": "Proxy", "type": "select", "proxies": ["DIRECT"], "includeAll": true },
+//           { "name": "HK", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "url": "http://www.gstatic.com/generate_204", "interval": 300, "tolerance": 150 }
 //         ],
 //         "ruleProviders": {
 //           "cn": { "type": "http", "behavior": "classical", "format": "text", "interval": 86400, "url": "https://..." }

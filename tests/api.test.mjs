@@ -75,6 +75,28 @@ async function main() {
         assert.ok(streamingGroups.includes(expected), `streaming preset should expose emoji group ${expected}`)
     }
 
+    // Built-in presets follow the personal structure: a Select-style all-node group,
+    // no removed Auto group, and uniform url-test health checks.
+    for (const presetId of ['basic', 'standard', 'developer', 'gaming', 'streaming']) {
+        const builtInGroups = applyRulePreset(['node-1', 'node-2'], presetId).proxyGroups
+        assert.ok(
+            !builtInGroups.some(group => group.name.includes('自动选择')),
+            `${presetId} should not define an Auto group`
+        )
+        assert.deepEqual(
+            builtInGroups[0].proxies,
+            ['node-1', 'node-2'],
+            `${presetId} should start with a Select group listing every node`
+        )
+        for (const group of builtInGroups) {
+            if (group.type === 'url-test') {
+                assert.equal(group.url, 'http://www.gstatic.com/generate_204', `${presetId} ${group.name} health-check url`)
+                assert.equal(group.interval, 300, `${presetId} ${group.name} health-check interval`)
+                assert.equal(group.tolerance, 150, `${presetId} ${group.name} health-check tolerance`)
+            }
+        }
+    }
+
     // personal preset: nodeFilter drops airport info pseudo-nodes, filter groups
     // without matching nodes are omitted (never filled with every node).
     const personalNames = [
@@ -222,6 +244,16 @@ async function main() {
 
         const exampleFile = JSON.parse(fs.readFileSync('rules.example.json', 'utf8'))
         assert.ok(exampleFile.presets['my-rules'].groups.length > 0, 'rules.example.json should stay valid')
+        const exampleGroups = exampleFile.presets['my-rules'].groups
+        assert.ok(
+            !exampleGroups.some(group => group.name.includes('自动选择')),
+            'rules.example.json should not define an Auto group'
+        )
+        for (const group of exampleGroups.filter(item => item.type === 'url-test')) {
+            assert.equal(group.url, 'http://www.gstatic.com/generate_204')
+            assert.equal(group.interval, 300)
+            assert.equal(group.tolerance, 150)
+        }
 
         // Custom presets mounted through DATA_DIR/rules.json load without a restart.
         const customPresetFile = path.join(dataDir, 'rules.json')

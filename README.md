@@ -390,9 +390,8 @@ curl http://127.0.0.1:3000/api/rules/presets
       "description": "显示在下拉框提示中的说明",
       "nodeFilter": "^(?!.*(官网|剩余流量|到期)).*$",
       "groups": [
-        { "name": "🚀 节点选择", "type": "select", "proxies": ["♻️ 自动选择", "DIRECT"], "includeAll": true },
-        { "name": "♻️ 自动选择", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
-        { "name": "🇭🇰 香港", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "interval": 300, "tolerance": 50 }
+        { "name": "🚀 节点选择", "type": "select", "includeAll": true },
+        { "name": "🇭🇰 香港", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "url": "http://www.gstatic.com/generate_204", "interval": 300, "tolerance": 150 }
       ],
       "ruleProviders": {
         "cn": { "behavior": "classical", "format": "text", "interval": 86400, "url": "https://example.com/cn.list" }
