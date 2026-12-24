@@ -105,10 +105,10 @@ async function main() {
         'IPLC 01 专线',
         '家宽 01',
         '0.5x 低倍率',
-        '🌐 官网：vpn07.com',
-        '🌐 客服邮箱：vpn07vpn07@gmail.com',
-        '🌐 剩余流量：1271.98 GB',
-        '🌐 套餐到期：2027-12-18'
+        '🌐 官网：example.com',
+        '🌐 客服邮箱：service@example.com',
+        '🌐 剩余流量：100.00 GB',
+        '🌐 套餐到期：2027-01-01'
     ]
     const keptNodes = filterPresetNodes(personalNames, 'personal')
     assert.deepEqual(keptNodes, personalNames.slice(0, 5), 'personal nodeFilter should drop airport info pseudo-nodes')

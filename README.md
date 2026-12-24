@@ -1,30 +1,26 @@
-# LaoWang Sub Converter
+# 🚀 LaoWang Sub Converter
 
-一个面向自托管场景的代理订阅转换、合并、检测与分发平台。项目提供 Vue 控制台、Node.js API、持久化短链接以及适用于 `linux/amd64`、`linux/arm64` 的生产 Docker 镜像。
+自托管的代理订阅**转换 · 合并 · 检测 · 分发**平台：Vue 控制台 + Node.js API + 持久化短链接，提供 `linux/amd64` / `linux/arm64` 生产 Docker 镜像。
 
 [![Docker Build and Publish](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml)
 [![GitHub Container Registry](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/Njryadmin/laowang-sub-converter/pkgs/container/laowang-sub-converter)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.19-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> 🍴 **本仓库是 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter) 的 fork**，在上游全部功能基础上新增「个人规则模板」与自定义规则模板挂载，详见[本 fork 新增](#本-fork-新增)与[自定义分流规则模板](#自定义分流规则模板)。
-> 🌐 **上游在线演示：[https://sub.199060.xyz](https://sub.199060.xyz)** — 原项目演示站，本 fork 未单独部署在线演示。
-> [English](README_EN.md)
+> 🍴 **本仓库是 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter) 的 fork**，在上游全部功能基础上新增 `personal` 个人规则模板与可挂载的自定义规则模板，详见[本 fork 新增](#fork-additions)与[自定义分流规则模板](#custom-presets)。
+> 🌐 上游在线演示：[https://sub.199060.xyz](https://sub.199060.xyz) —— 原项目演示站，本 fork 未单独部署在线演示。
+> 🇬🇧 [English](README_EN.md)
 
-## 演示
+## 🖼️ 界面预览
 
 ![演示：粘贴订阅链接 → 选择 Clash → 生成可导入配置](docs/images/demo.gif)
 
-> 演示使用本地示例订阅（`demo.example.com` 假节点），约 10 秒看完核心流程：粘贴订阅链接，选择 Clash，一键生成可导入的订阅配置。
-
-## 项目截图
-
-### 总览
+> 演示使用本地示例订阅（`demo.example.com` 假节点），约 10 秒看完核心流程。
 
 ![LaoWang Sub Converter 总览](docs/screenshots/production-home.png)
 
 <details>
-<summary>查看更多界面</summary>
+<summary>查看更多界面（订阅转换 / 订阅合并 / 短链接管理）</summary>
 
 ### 订阅转换
 
@@ -40,32 +36,38 @@
 
 </details>
 
-## 核心功能
+## ✨ 核心功能
 
-支持 12 种输入协议、21 个目标客户端、6 档内置规则模板并支持挂载自定义模板；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 ADMIN_TOKEN 鉴权、非 root 只读容器。
+**12 种输入协议 · 21 个目标客户端 · 6 档内置规则模板**（支持挂载自定义模板）；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 `ADMIN_TOKEN` 鉴权、非 root 只读容器。
 
-- **订阅转换**：输入订阅地址，生成 YAML、JSON、CONF 或分享链接。
-- **订阅合并**：批量拉取最多 20 个订阅，支持精确去重、排序、关键词过滤、重命名和地区标识。
-- **客户端兼容过滤**：按目标客户端实际支持范围输出节点；没有兼容节点时返回明确错误，不生成空配置。
-- **节点检测**：从部署服务器检测节点 TCP 连通性与延迟，并导出在线节点。
-- **双线节点拨测**：服务端并行拉取凤凰城（北美）与苏黎世（欧洲）两台拨测接口的实时延迟数据，前端经同源 `/api/nodeprobe` 调用，避免浏览器直接请求 HTTP 接口触发混合内容拦截；拨测目标由两台接口的白名单固定，不接受用户指定目标。
-- **短链接管理**：为长订阅地址生成固定短码，支持访问次数统计、列表管理和删除。
-- **二维码导入**：转换结果可生成订阅二维码；分享链接格式可按节点生成二维码。
-- **规则模板**：为 YAML 客户端提供基础、标准、开发、游戏、流媒体规则模板，以及 `personal` 个人规则全量规则集模板；支持 `rules.json` 挂载自定义模板，详见[自定义分流规则模板](#自定义分流规则模板)。
-- **生产部署**：提供非 root 容器、只读文件系统、健康检查、持久化数据目录和多架构镜像。
+- 🔄 **订阅转换**：输入订阅地址，生成 YAML、JSON、CONF 或分享链接。
+- 🧬 **订阅合并**：批量拉取最多 20 个订阅，支持精确去重、排序、关键词过滤、重命名与地区标识。
+- 🧳 **客户端兼容过滤**：按目标客户端实际支持范围输出节点；没有兼容节点时返回明确错误，不生成空配置。
+- 🩺 **节点检测**：从部署服务器检测节点 TCP 连通性与延迟，并导出在线节点。
+- 🌍 **双线节点拨测**：服务端并行拉取凤凰城（北美）与苏黎世（欧洲）两台拨测接口的实时延迟数据，前端经同源 `/api/nodeprobe` 调用（避免混合内容拦截）；拨测目标由两台接口白名单固定，不接受用户指定目标。
+- 🔗 **短链接管理**：为长订阅地址生成固定短码，支持访问次数统计、列表管理和删除。
+- 📱 **二维码导入**：转换结果可生成订阅二维码；分享链接格式可按节点生成二维码。
+- 🧩 **规则模板**：为 YAML 客户端提供基础、标准、开发、游戏、流媒体规则模板，以及 `personal` 个人规则全量模板；支持 `rules.json` 挂载自定义模板。
+- 🐳 **生产部署**：非 root 容器、只读文件系统、健康检查、持久化数据目录与多架构镜像。
 
-## 本 fork 新增
+<a id="fork-additions"></a>
 
-相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加了自定义分流规则模板能力：
+## 🍴 本 fork 新增
 
-- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成 22 个策略组与规则顺序（`🚀 Select` 收纳全部节点供单独选择；`🚀 Proxies` / `🛰️ Proxy` / `🤖 AI` / `📲 Telegram` / `🎥 Streaming` / `💬 Social` / `🎮 Game` / `💳 Payment` / `🔍 Google` / `🪟 Microsoft` / `🍎 Apple` 只列候选组、不展开节点；🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组，以及 🌐 Other、🏠 HomeBroadband、💰 LowRate 三个补充 url-test 过滤组和 🔌 NonstandardPort 非标端口 select 组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、38 条规则，末段含 3 条 `DST-PORT` 非标端口规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，首项为 `🚀 Select`（随后是 6 个地区组、3 个补充组与 `DIRECT`）；`🛰️ Proxy` 候选与 `🚀 Proxies` 相同但不引用它（避免回环）；9 个业务组（`🤖 AI` / `📲 Telegram` / `🎥 Streaming` / `💬 Social` / `🎮 Game` / `💳 Payment` / `🔍 Google` / `🪟 Microsoft` / `🍎 Apple`）候选项为 `🚀 Proxies` → `🚀 Select` → 6 个地区组 → 3 个补充组（`🤖 AI` 末位带 `DIRECT`，`🎮 Game` / `🪟 Microsoft` / `🍎 Apple` 首项为 `DIRECT`）；`🔌 NonstandardPort` 默认 `DIRECT`，可切到 `🚀 Proxies`。所有 url-test 组的健康检查统一为 `http://www.gstatic.com/generate_204`、`interval: 300`、`tolerance: 150`。预设带 `nodeFilter`，转换前先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）；filter 组没有匹配节点时不会回退成全部节点，而是整组省略并自动清理其它组候选里的引用。
-- **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 是可直接改用的示例。
-- **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀；无匹配时整组省略并清理引用），模板可声明 `nodeFilter`（转换前按节点名正则剔除不需要的条目）与 `ruleProviders`（输出为 `rule-providers`）。
-- **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉改为从 `/api/rules/presets` 加载，自定义模板显示自身名称。
-- **模板再生成脚本**：`node scripts/build-personal-preset.mjs ../personal-rules` 可在 personal-rules 更新后重新生成 `server/presets/personal.json`。
-- **独立 GHCR 镜像**：推送 `main` 由 GitHub Actions 构建 `ghcr.io/njryadmin/laowang-sub-converter:latest`（linux/amd64 + linux/arm64）。
+相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加自定义分流规则模板能力：
 
-## 协议与客户端
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成 **22 个策略组 · 32 个 rule-provider · 38 条规则**（内容在 `server/presets/personal.json`，`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源，末段含 3 条 `DST-PORT` 非标端口规则）。
+  - 🚀 `Select`（`includeAll`）收纳全部订阅节点供单独选择；🚀 `Proxies` 是 `MATCH` 最终出口，首项 `Select`；🛰️ `Proxy` 候选与 `Proxies` 相同但不引用它（避免回环）。
+  - 9 个业务组 🤖 `AI` / 📲 `Telegram` / 🎥 `Streaming` / 💬 `Social` / 🎮 `Game` / 💳 `Payment` / 🔍 `Google` / 🪟 `Microsoft` / 🍎 `Apple` 只列候选组、不展开节点：`Proxies` → `Select` → 6 个地区组 → 3 个补充组（🤖 `AI` 末位带 `DIRECT`，🎮 `Game` / 🪟 `Microsoft` / 🍎 `Apple` 首项为 `DIRECT`）。
+  - 6 个地区 url-test 组 🇭🇰 `HongKong` / 🇹🇼 `Taiwan` / 🇯🇵 `Japan` / 🇸🇬 `Singapore` / 🇺🇸 `United States` / 🇰🇷 `Korea` + 3 个补充 url-test 组 🌐 `Other` / 🏠 `HomeBroadband` / 💰 `LowRate`；健康检查统一 `http://www.gstatic.com/generate_204`、`interval: 300`、`tolerance: 150`。🔌 `NonstandardPort` 默认 `DIRECT`，可切到 `Proxies`。
+  - `nodeFilter` 在转换前剔除订阅信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）；`filter` 组没有匹配节点时整组省略并自动清理其它组候选里的引用，不会回退成全部节点。
+- **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 可直接改用。
+- **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（节点名正则，支持 `(?i)` 前缀；无匹配时整组省略并清理引用）；模板可声明 `nodeFilter` 与 `ruleProviders`（输出为 `rule-providers`）。
+- **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉从 `/api/rules/presets` 加载，自定义模板显示自身名称。
+- **模板再生成脚本**：`node scripts/build-personal-preset.mjs ../personal-rules` 在 personal-rules 更新后重新生成预设。
+- **独立 GHCR 镜像**：推送 `main` 由 GitHub Actions 构建 `ghcr.io/njryadmin/laowang-sub-converter:latest`（amd64 + arm64）。
+
+## 🔌 协议与客户端
 
 ### 输入协议
 
@@ -87,20 +89,13 @@
 | CONF/文本 | Surge、Surfboard、Loon、Quantumult X |
 | 分享链接/Base64 | Shadowrocket、V2RayN、V2RayNG、V2RayU |
 
-不同客户端并不支持完全相同的协议。项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon 和 sing-box 使用各自字段格式。
+不同客户端支持范围不同：项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon 和 sing-box 使用各自字段格式。
 
-## 快速部署
+## 🚀 快速部署
 
-### 不支持 Vercel 一键部署
+> ⚠️ **不支持 Vercel 一键部署**：本项目是长期运行的 Node.js 服务（转换、合并、节点检测、短链接持久化都需要后端和可写数据目录），静态 / Serverless 托管无法提供这些能力（仓库描述里旧的“Vercel 一键部署”说法有误，见 [CHANGELOG](CHANGELOG.md)）。请用下面的 Docker / 一键脚本部署。
 
-本项目**不支持 Vercel 一键部署**，也没有 `vercel.json` 或 Deploy 按钮。原因：本项目是需要长期运行的 Node.js 服务（订阅转换、合并、节点检测、短链接持久化都需要后端和可写数据目录），Vercel 等静态 / Serverless 托管只能提供前端，无法提供这些后端能力；此前仓库描述中“Vercel 一键部署”的说法有误，请以本文档为准——仓库描述需在 GitHub 网页端删除该说法（不在代码文件内，见 [CHANGELOG](CHANGELOG.md)）。请使用下面的 Docker / 一键脚本方式部署。
-
-### 系统要求
-
-- Linux 服务器：Ubuntu、Debian、Rocky Linux、AlmaLinux、CentOS 等
-- `amd64` 或 `arm64`
-- 对外开放一个 TCP 端口，默认 `3000`
-- root 权限或可使用 `sudo`
+**系统要求**：Linux（Ubuntu、Debian、Rocky Linux、AlmaLinux、CentOS 等）· `amd64` 或 `arm64` · 对外开放一个 TCP 端口（默认 `3000`）· root 或 `sudo`。
 
 ### 一键安装
 
@@ -108,9 +103,7 @@
 curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash
 ```
 
-脚本会自动安装或使用 Docker，拉取生产镜像，创建持久化目录并等待健康检查。
-
-默认配置：
+脚本会自动安装或复用 Docker、拉取生产镜像、创建持久化目录并等待健康检查。
 
 | 项目 | 默认值 |
 | --- | --- |
@@ -120,76 +113,33 @@ curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/ma
 | 宿主机端口 | `3000` |
 | 容器用户 | `10001:10001` |
 
-安装完成后访问：
-
-```text
-http://服务器公网IP:3000
-```
-
-健康检查：
-
-```bash
-curl http://127.0.0.1:3000/healthz
-```
-
-正常响应：
-
-```json
-{"status":"ok","timestamp":"2026-01-01T00:00:00.000Z"}
-```
+访问 `http://服务器公网IP:3000`，健康检查 `curl http://127.0.0.1:3000/healthz`（正常返回 `{"status":"ok","timestamp":"..."}`）。
 
 ### 自定义端口
-
-例如使用宿主机 `8080`：
 
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PORT=8080 bash
 ```
 
-同时需要在云服务器安全组和系统防火墙中放行对应端口。
+同时在云服务器安全组和系统防火墙放行对应端口。
 
-### 更新
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
-  sudo bash -s update
-```
-
-也可以在安装目录手动更新：
+### 更新 / 状态 / 日志 / 卸载
 
 ```bash
-cd /opt/laowang-sub-converter
-docker compose pull
-docker compose up -d --force-recreate
-docker compose ps
-curl http://127.0.0.1:3000/healthz
+# 更新（安装目录手动方式亦可：docker compose pull && docker compose up -d --force-recreate）
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash -s update
+
+# 状态 / 实时日志 / 删除容器（保留短链接数据）
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash -s status
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash -s logs
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash -s uninstall
 ```
 
-### 状态、日志与卸载
+### Docker Compose
 
-```bash
-# 查看状态
-curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
-  sudo bash -s status
-
-# 实时日志
-curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
-  sudo bash -s logs
-
-# 删除容器，保留短链接数据
-curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
-  sudo bash -s uninstall
-```
-
-## Docker Compose 部署
-
-两种用法：
-
-- **拉取镜像（推荐）**：用下面内联的 `docker-compose.yml`（GHCR 镜像 + `./data` 绑定挂载），执行 `docker compose pull && docker compose up -d`。
-- **仓库自带文件**：仓库根目录的 `docker-compose.yml` 是本地构建（`build: .`）+ 命名卷 `laowang-data`，在仓库目录执行 `docker compose up -d --build`，再用 `docker compose ps` 与 `curl http://127.0.0.1:3000/healthz` 检查。
-
-创建 `docker-compose.yml`：
+- **拉取镜像（推荐）**：用下面的 `docker-compose.yml`（GHCR 镜像 + `./data` 绑定挂载），执行 `mkdir -p data && sudo chown -R 10001:10001 data && sudo chmod 750 data && docker compose pull && docker compose up -d`。
+- **仓库自带文件**：根目录 `docker-compose.yml` 为本地构建（`build: .`）+ 命名卷 `laowang-data`，执行 `docker compose up -d --build`，再 `docker compose ps` / `curl http://127.0.0.1:3000/healthz` 检查。
 
 ```yaml
 services:
@@ -201,7 +151,7 @@ services:
       PORT: 3000
       DATA_DIR: /app/data
       ALLOW_PRIVATE_SUBSCRIPTION_URLS: "0"
-      PUBLIC_BASE_URL: "" # 使用域名时改为 https://你的域名，见“HTTPS 与反向代理”一节
+      PUBLIC_BASE_URL: "" # 使用域名时改为 https://你的域名，见“HTTPS 与反向代理”
     ports:
       - "3000:3000"
     volumes:
@@ -214,21 +164,7 @@ services:
       - no-new-privileges:true
 ```
 
-准备数据目录并启动：
-
-```bash
-mkdir -p data
-sudo chown -R 10001:10001 data
-sudo chmod 750 data
-
-docker compose pull
-docker compose up -d
-docker compose ps
-```
-
-如果使用仓库自带的 `docker-compose.yml`，数据会保存在 Docker 命名卷 `laowang-data` 中。
-
-## Docker CLI 部署
+### Docker CLI
 
 ```bash
 sudo install -d -m 750 -o 10001 -g 10001 /opt/laowang-sub-converter/data
@@ -247,133 +183,63 @@ docker run -d \
   ghcr.io/njryadmin/laowang-sub-converter:latest
 ```
 
-## HTTPS 与反向代理
+### HTTPS 与反向代理
 
-推荐使用 Nginx Proxy Manager、Caddy 或 Nginx 为服务配置域名和 HTTPS。
-
-### Nginx Proxy Manager
-
-新建 Proxy Host：
-
-| 配置 | 值 |
-| --- | --- |
-| Scheme | `http` |
-| Forward Hostname/IP | Docker 宿主机 IP |
-| Forward Port | `3000` |
-| Websockets Support | 可开启 |
-| Block Common Exploits | 建议开启 |
-| SSL | 申请证书并启用 Force SSL |
-
-使用域名时设置 `PUBLIC_BASE_URL`，确保生成的短链接使用正确 HTTPS 地址：
+用 Nginx Proxy Manager / Caddy / Nginx 前置域名与 HTTPS（NPM 新建 Proxy Host：Scheme `http`、Forward Port `3000`，按需开启 Websockets，SSL 申请证书并启用 Force SSL）。使用域名时设置 `PUBLIC_BASE_URL`，生成的短链接才会用正确的 HTTPS 地址：
 
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PUBLIC_BASE_URL=https://sub.example.com bash
 ```
 
-已有部署也可以编辑 `/opt/laowang-sub-converter/docker-compose.yml`：
+已有部署可编辑 `/opt/laowang-sub-converter/docker-compose.yml` 的 `environment.PUBLIC_BASE_URL` 后 `docker compose up -d --force-recreate`。
 
-```yaml
-environment:
-  PUBLIC_BASE_URL: "https://sub.example.com"
-```
-
-然后重建容器：
-
-```bash
-cd /opt/laowang-sub-converter
-docker compose up -d --force-recreate
-```
-
-## 环境变量
+### 环境变量
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `PORT` | `3000` | 容器内服务监听端口 |
 | `DATA_DIR` | `/app/data` | 短链接与自定义规则模板的数据目录 |
-| `RULES_FILE` | `${DATA_DIR}/rules.json` | 自定义规则模板 JSON 文件路径，见[自定义分流规则模板](#自定义分流规则模板) |
+| `RULES_FILE` | `${DATA_DIR}/rules.json` | 自定义规则模板 JSON 路径，见[自定义分流规则模板](#custom-presets) |
 | `PUBLIC_BASE_URL` | 空 | 生成短链接时使用的公网根地址 |
 | `TRUST_PROXY` | `1` | Express 信任的反向代理跳数或规则 |
 | `ALLOW_PRIVATE_SUBSCRIPTION_URLS` | `0` | 是否允许后端访问 localhost、内网 IP 和 `.local` 域名 |
-| `ADMIN_TOKEN` | 空（不设） | 短链接管理口令。设置后，创建 / 列表 / 删除短链接须携带口令（`X-Admin-Token` 请求头或 `?token=` 查询参数）；不设置时保持现状、无鉴权，启动日志会打印警告，见[安全说明](#安全说明) |
-| `RATE_LIMIT_WINDOW_MS` | `60000` | 全局限流窗口，单位毫秒 |
-| `RATE_LIMIT_MAX` | `300` | 每个 IP 在每个窗口内允许的请求数；设为 `0` 表示关闭限流（不推荐用于公网部署） |
+| `ADMIN_TOKEN` | 空（不设） | 短链接管理口令。设置后创建 / 列表 / 删除短链接须携带（`X-Admin-Token` 头或 `?token=`）；不设置则无鉴权并在启动日志打印警告，见[安全说明](#security) |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | 全局限流窗口（毫秒） |
+| `RATE_LIMIT_MAX` | `300` | 每个 IP 每窗口允许的请求数；`0` 关闭限流（不推荐用于公网） |
 
-默认禁止私有地址可降低公开部署时的 SSRF 风险。仅在可信内网、自用部署且确实需要拉取内网订阅时启用：
+默认禁止访问私有地址以降低公网部署的 SSRF 风险；仅在可信内网、自用且确实需要拉取内网订阅时启用（`sudo env ALLOW_PRIVATE_SUBSCRIPTION_URLS=1 bash`）。
 
-```bash
-curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
-  sudo env ALLOW_PRIVATE_SUBSCRIPTION_URLS=1 bash
-```
+### 数据与备份
 
-## 数据与备份
+- 短链接：`/app/data/shortlinks.json`；自定义规则模板：`/app/data/rules.json`（一键脚本部署对应宿主机 `/opt/laowang-sub-converter/data/`）。
+- 备份：`sudo cp -a /opt/laowang-sub-converter/data "/opt/laowang-sub-converter/data-backup-$(date +%Y%m%d-%H%M%S)"`
+- 数据目录不能归 `root:root`（容器用 UID/GID `10001:10001`）；短链接存储报错时执行 `sudo chown -R 10001:10001 /opt/laowang-sub-converter/data && sudo chmod 750 /opt/laowang-sub-converter/data`。
 
-短链接保存在：
+<a id="custom-presets"></a>
 
-```text
-/app/data/shortlinks.json
-```
+## 🧩 自定义分流规则模板
 
-自定义规则模板（可选，见[自定义分流规则模板](#自定义分流规则模板)）放在同一数据目录：
-
-```text
-/app/data/rules.json
-```
-
-一键脚本部署时对应宿主机文件：
-
-```text
-/opt/laowang-sub-converter/data/shortlinks.json
-```
-
-备份：
-
-```bash
-sudo cp -a /opt/laowang-sub-converter/data \
-  "/opt/laowang-sub-converter/data-backup-$(date +%Y%m%d-%H%M%S)"
-```
-
-请勿让数据目录归 `root:root`，容器使用 UID/GID `10001:10001`。出现短链接存储错误时执行：
-
-```bash
-sudo chown -R 10001:10001 /opt/laowang-sub-converter/data
-sudo chmod 750 /opt/laowang-sub-converter/data
-```
-
-## 自定义分流规则模板
-
-YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）支持“分流规则模板”，可通过转换接口的 `rulePreset` 参数或页面“高级转换选项 → 分流规则模板”选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
+YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）支持“分流规则模板”：通过转换接口的 `rulePreset` 参数或页面「高级转换选项 → 分流规则模板」选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
 
 | 来源 | 位置 | 说明 |
 | --- | --- | --- |
 | 内置预设 | `server/utils/rules.js` | `basic`、`standard`、`developer`、`gaming`、`streaming` |
 | 仓库自带 JSON 预设 | `server/presets/*.json` | `personal`：personal-rules 的分组与规则顺序，使用 `rule-providers` + `RULE-SET`，需 mihomo / Clash.Meta 等支持规则集提供者的客户端 |
-| 自定义 JSON 模板 | `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径） | 可新增模板或覆盖已有 id，修改后无需重启，下一次请求即生效 |
+| 自定义 JSON 模板 | `${DATA_DIR}/rules.json`（或 `RULES_FILE` 路径） | 可新增模板或覆盖已有 id，修改后无需重启，下一次请求即生效 |
 
-### 挂载自定义模板（Docker 不重建镜像）
-
-仓库根目录的 `rules.example.json` 是可直接改用的示例模板，把它放到数据目录即可：
+**挂载自定义模板（Docker 不重建镜像）**：`rules.example.json` 是可改用示例，放到数据目录即可：
 
 ```bash
 # 绑定挂载 ./data 的部署
 sudo cp rules.example.json ./data/rules.json
 sudo chown 10001:10001 ./data/rules.json
-```
 
-```bash
 # 命名卷部署（仓库自带 docker-compose.yml）
 docker cp rules.example.json laowang-sub-converter:/app/data/rules.json
 ```
 
-或单独挂载文件：
-
-```yaml
-volumes:
-  - ./data:/app/data
-  - ./rules.json:/app/data/rules.json:ro
-```
-
-转换接口示例：
+或单独挂载：`- ./rules.json:/app/data/rules.json:ro`。
 
 ```bash
 curl "http://127.0.0.1:3000/api/convert?target=mihomo&url=<订阅>&rulePreset=my-rules" -o config.yaml
@@ -402,55 +268,43 @@ curl http://127.0.0.1:3000/api/rules/presets
 }
 ```
 
-字段说明：
-
-- `groups[].type`：`select`、`url-test`、`fallback`、`load-balance`、`relay`；`url-test` / `fallback` / `load-balance` 会自动纳入全部节点。
-- `groups[].includeAll`：`true` 时把全部节点追加到该策略组的 `proxies`。
-- `groups[].filter`：按节点名正则筛选组内节点（支持 `(?i)` 忽略大小写前缀）；没有匹配节点时该组会被省略，并从其它组的 `proxies` 候选中剔除，不会用全部节点兜底，也不会留下空组或悬空引用；引用被省略组的规则同样会被丢弃。
-- `nodeFilter`（可选）：转换前按节点名正则筛选一次（支持 `(?i)`），不匹配的节点既不进 `proxies` 也不进任何策略组，用于剔除订阅里的信息类伪节点；若全部节点都不匹配则忽略该过滤。
-- `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 规则引用，仅 mihomo / Clash.Meta 等客户端可解析。
+- `groups[].type`：`select`、`url-test`、`fallback`、`load-balance`、`relay`；`url-test` / `fallback` / `load-balance` 自动纳入全部节点。
+- `groups[].includeAll`：`true` 时把全部节点追加到该组的 `proxies`。
+- `groups[].filter`：按节点名正则筛选（支持 `(?i)` 前缀）；无匹配时整组省略并从其它组候选中剔除，不会用全部节点兜底，也不留空组或悬空引用；引用被省略组的规则同样被丢弃。
+- `nodeFilter`（可选）：转换前按节点名正则筛选一次（支持 `(?i)`），不匹配的节点既不进 `proxies` 也不进任何策略组，用于剔除信息类伪节点；全部不匹配则忽略该过滤。
+- `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 引用，仅 mihomo / Clash.Meta 等客户端可解析。
 - `rules`：规则字符串数组，顺序即匹配顺序。
-- 模板 id（`presets` 的键）只能由字母、数字、`_`、`-` 组成，以字母或数字开头，最长 32 个字符；不符合的模板会被跳过。
-- 加载时会校验规则引用的策略组、策略（`DIRECT` / `REJECT` 等）与 `rule-providers` 名称；引用不存在的规则会被丢弃并在服务日志打印 `[rules]` 警告；JSON 损坏或校验不通过的整个模板会被忽略，不影响内置预设。
+- 模板 id（`presets` 的键）只能由字母、数字、`_`、`-` 组成，以字母或数字开头，最长 32 个字符；不符合的会被跳过。
+- 加载时校验规则引用的策略组、策略（`DIRECT` / `REJECT` 等）与 `rule-providers` 名称；引用不存在的规则会被丢弃并在服务日志打印 `[rules]` 警告；JSON 损坏或校验不通过的整个模板会被忽略，不影响内置预设。
 
-`personal` 预设的分组与规则来自 `Njryadmin/personal-rules` 的 `config/policy.json` 与 `dist/mihomo/profile.yaml`（`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源），内容维护在 `server/presets/personal.json`。personal-rules 更新策略后可重新生成：
+`personal` 预设的分组与规则来自 `Njryadmin/personal-rules`（`config/policy.json` 与 `dist/mihomo/profile.yaml`），内容维护在 `server/presets/personal.json`；personal-rules 更新策略后可重新生成，其 `nodeFilter` 与 personal-rules `scripts/sync.ps1` 中 `proxy-providers.Subscribe.filter` 的排除词保持一致：
 
 ```bash
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
 
-预设里的 `nodeFilter` 与 personal-rules `scripts/sync.ps1` 中 `proxy-providers.Subscribe.filter` 的排除词保持一致（官网/客服邮箱/剩余流量/套餐到期等机场信息伪节点）。
+它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
 
-它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请使用 `basic`～`streaming` 或自建内联规则模板。
-
-## API
+## 🔌 API
 
 ### 订阅转换
-
-```http
-GET /api/convert?target=clashmeta&url=https%3A%2F%2Fexample.com%2Fsub
-```
-
-可直接复制的示例：
 
 ```bash
 curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexample.com%2Fsub" -o config.yaml
 ```
 
-常用参数：
-
 | 参数 | 说明 |
 | --- | --- |
 | `target` | 目标客户端，例如 `clashmeta`、`mihomo`、`singbox`、`surge`、`v2rayn` |
 | `url` | URL 编码后的订阅地址 |
-| `emoji` | 是否添加地区标识，`1` 或 `0`（识别常见国家/地区的中英文名与代码，已是国旗的保持原样，订阅里的 `🌐` 占位会替换成对应国旗） |
+| `emoji` | 是否添加地区标识，`1` 或 `0`（识别常见国家/地区的中英文名与代码，已是国旗的保持原样，`🌐` 占位替换成对应国旗） |
 | `udp` | 是否启用 UDP，`1` 或 `0` |
 | `scert` | 是否跳过证书校验，`1` 或 `0` |
 | `sort` | 是否按节点名称排序，`1` 或 `0` |
-| `include` | 仅保留匹配关键词的节点，多个关键词使用 `\|` 分隔 |
-| `exclude` | 排除匹配关键词的节点，多个关键词使用 `\|` 分隔 |
+| `include` | 仅保留匹配关键词的节点，多个关键词用 `\|` 分隔 |
+| `exclude` | 排除匹配关键词的节点，多个关键词用 `\|` 分隔 |
 | `rename` | 重命名规则，例如 `旧名称->新名称` |
-| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id（见[自定义分流规则模板](#自定义分流规则模板)） |
+| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id |
 
 ### 订阅合并
 
@@ -459,10 +313,7 @@ POST /api/merge
 Content-Type: application/json
 
 {
-  "urls": [
-    "https://example.com/sub1",
-    "https://example.com/sub2"
-  ],
+  "urls": ["https://example.com/sub1", "https://example.com/sub2"],
   "target": "clashmeta",
   "dedupe": true,
   "emoji": true,
@@ -471,11 +322,7 @@ Content-Type: application/json
 }
 ```
 
-预览节点：
-
-```http
-POST /api/merge/preview
-```
+预览节点：`POST /api/merge/preview`。
 
 ### 节点检测
 
@@ -491,14 +338,7 @@ Content-Type: application/json
 }
 ```
 
-也可以提交原始节点内容：
-
-```json
-{
-  "content": "ss://...\nvmess://...",
-  "exportTarget": "clashmeta"
-}
-```
+也可提交原始节点内容：`{"content": "ss://...\nvmess://...", "exportTarget": "clashmeta"}`。单次最多 100 个节点，`timeout` 夹紧 250–10000 毫秒，`concurrent` 夹紧 1–10。
 
 ### 短链接
 
@@ -512,83 +352,29 @@ Content-Type: application/json
 }
 ```
 
-其他接口：
+其他接口：`GET /api/shortlink/list` · `GET /api/shortlink/:code/stats` · `DELETE /api/shortlink/:code` · `GET /api/targets` · `GET /api/rules/presets` · `GET /healthz`
 
-```http
-GET    /api/shortlink/list
-GET    /api/shortlink/:code/stats
-DELETE /api/shortlink/:code
-GET    /api/targets
-GET    /api/rules/presets
-GET    /healthz
-```
+设置了 `ADMIN_TOKEN` 时，创建、列表、删除短链接须携带口令：请求头 `X-Admin-Token: <你的 ADMIN_TOKEN>`（推荐）或查询参数 `?token=<你的 ADMIN_TOKEN>`。短链接跳转（`GET /s/:code`）与单个统计永远公开；Web 控制台的管理口令只保存在浏览器 sessionStorage（关闭标签页即清除），随请求以请求头发送。不要把口令写进公开 URL：`?token=` 会留在浏览器历史和服务器日志里。
 
-如果设置了 `ADMIN_TOKEN`，创建、列表、删除短链接时须携带口令，二选一：
-
-```http
-X-Admin-Token: <你的 ADMIN_TOKEN>
-```
-
-或
-
-```http
-POST /api/shortlink?token=<你的 ADMIN_TOKEN>
-```
-
-短链接跳转（`GET /s/:code`）始终无需口令，任何人拿到短链接都能打开；单个短链接统计（`GET /api/shortlink/:code/stats`）同样公开。Web 控制台的短链接页提供“管理口令”输入框，口令只保存在浏览器 sessionStorage（关闭标签页即清除），随请求以 `X-Admin-Token` 发送。不要把口令写进公开 URL 分享给他人：`?token=` 会留在浏览器历史和服务器日志里，日常使用请优先用请求头。
-
-## 本地开发
+## 💻 本地开发
 
 要求 Node.js `>=20.19.0`。
 
-安装依赖：
-
 ```bash
 npm ci
+npm run server   # 终端 1：后端
+npm run dev      # 终端 2：Vite 前端
 ```
 
-开发模式需要分别启动后端和 Vite：
+生产模式：`npm run build` 后 `NODE_ENV=production npm run server`（Windows PowerShell 用 `$env:NODE_ENV = "production"` 再 `npm run server`）。
+
+## ✅ 测试与质量门禁
 
 ```bash
-# 终端 1
-npm run server
-
-# 终端 2
-npm run dev
-```
-
-生产模式：
-
-```bash
-npm run build
-NODE_ENV=production npm run server
-```
-
-Windows PowerShell：
-
-```powershell
-npm run build
-$env:NODE_ENV = "production"
-npm run server
-```
-
-## 测试与质量门禁
-
-```bash
-npm test
+npm test       # 兼容矩阵、协议解析输出、API、短链接持久化、SSRF、Docker 安全配置、前端构建
 npm run build
 npm run audit
 ```
-
-自动化测试覆盖：
-
-- 21 个目标客户端的协议兼容矩阵
-- SS、SSR、VMess、VLESS/Reality、Trojan、Hysteria、TUIC、AnyTLS 等解析与输出
-- 转换、合并、节点检测和短链接 API
-- 短链接持久化、HTTPS 反向代理地址和访问统计
-- 私有地址与 IPv4-mapped IPv6 SSRF 防护
-- Docker 运行时文件、数据权限与安全配置
-- 前端错误信息和生产构建
 
 推送到 `main` 后，GitHub Actions 会运行测试、构建和审计，并发布：
 
@@ -598,89 +384,36 @@ ghcr.io/njryadmin/laowang-sub-converter:main
 ghcr.io/njryadmin/laowang-sub-converter:sha-xxxxxxx
 ```
 
-## 常见问题
+## 🩺 常见问题
 
-### 浏览器提示连接被拒绝
+- **浏览器提示连接被拒绝**：`docker compose ps` 的 `PORTS` 列应含 `0.0.0.0:3000->3000/tcp`；再查云安全组与系统防火墙（`ss -lntp | grep :3000`、`curl http://127.0.0.1:3000/healthz`）。
+- **容器不断 Restarting**：`docker logs --tail=200 laowang-sub-converter`、`docker inspect laowang-sub-converter --format 'Exit={{.State.ExitCode}} Error={{.State.Error}} Restart={{.RestartCount}}'`，然后到安装目录 `docker compose pull && docker compose up -d --force-recreate`。
+- **页面空白或菜单无反应**：更新到最新镜像后 `Ctrl + F5` 强制刷新（当前生产构建把所有页面打进单个压缩 JS 包）。
+- **短链接列表报错**：`sudo chown -R 10001:10001 /opt/laowang-sub-converter/data && sudo chmod 750 /opt/laowang-sub-converter/data && docker restart laowang-sub-converter`。
+- **短链接管理返回 401**：服务设置了 `ADMIN_TOKEN` 但请求没带对口令——控制台在短链接页「管理口令」框填写，API 加 `X-Admin-Token` 请求头（优先）或 `?token=`；改口令后需重建容器。
+- **请求返回 429**：触发全局限流（默认每 IP 每分钟 300 次），按 `Retry-After` 秒数稍后重试，或调整 `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` 后重建容器。
 
-```bash
-docker compose ps
-ss -lntp | grep :3000
-curl http://127.0.0.1:3000/healthz
-```
+<a id="security"></a>
 
-确认 Compose 的 `PORTS` 列包含：
+## 🔒 安全说明
 
-```text
-0.0.0.0:3000->3000/tcp
-```
+- 默认拒绝后端访问 localhost、私有 IP、链路本地地址和保留地址；每次订阅重定向都会重新检查；订阅响应有超时和大小限制。
+- 节点检测有上限：单次最多 100 个节点，`timeout` 夹紧 250–10000 毫秒，`concurrent` 夹紧 1–10。
+- 全局限流：默认每 IP 每分钟 300 次，超限返回 `429` + `Retry-After`；计数只在内存中，重启清零。
+- 短链接管理可选鉴权：设置 `ADMIN_TOKEN` 后创建 / 列表 / 删除须携带口令（等长恒定时间比对）；**未设置时短链接管理无鉴权**，启动日志会打印警告。公开部署务必设置足够长的随机口令（如 `openssl rand -hex 32`），并优先用请求头而不是 URL 参数传递。
+- 容器默认非 root、只读根文件系统 + `no-new-privileges`。
+- 这是订阅处理工具，不负责验证节点来源是否合法或可信；请勿处理未知来源的敏感订阅。
 
-并检查云安全组与系统防火墙。
+发现安全问题请按 [SECURITY.md](SECURITY.md) 私密报告，不要直接公开提 Issue。
 
-### 容器不断 Restarting
+## 🤝 参与贡献
 
-```bash
-docker logs --tail=200 laowang-sub-converter
-docker inspect laowang-sub-converter \
-  --format 'Exit={{.State.ExitCode}} Error={{.State.Error}} Restart={{.RestartCount}}'
-```
+见 [CONTRIBUTING.md](CONTRIBUTING.md)；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-然后拉取最新镜像：
-
-```bash
-cd /opt/laowang-sub-converter
-docker compose pull
-docker compose up -d --force-recreate
-```
-
-### 页面打开后内容空白或菜单无反应
-
-先更新到最新镜像，再强制刷新浏览器：
-
-```bash
-cd /opt/laowang-sub-converter
-docker compose pull
-docker compose up -d --force-recreate
-```
-
-浏览器使用 `Ctrl + F5`。当前生产构建将所有页面放入单个压缩 JS 包，页面切换不再额外下载路由分包。
-
-### 短链接列表报错
-
-```bash
-sudo chown -R 10001:10001 /opt/laowang-sub-converter/data
-sudo chmod 750 /opt/laowang-sub-converter/data
-docker restart laowang-sub-converter
-```
-
-### 短链接创建 / 列表 / 删除返回 401
-
-服务设置了 `ADMIN_TOKEN`，但请求没有携带口令或口令错误。Web 控制台在短链接页的“管理口令”框中填入正确口令后重试；API 调用则加请求头 `X-Admin-Token: <口令>` 或查询参数 `?token=<口令>`（优先用请求头）。确认口令是否与部署时的 `ADMIN_TOKEN` 一致，改动后需重建容器。
-
-### 请求返回 429 Too Many Requests
-
-触发了全局限流（默认每 IP 每分钟 300 次）。按响应头的 `Retry-After` 秒数稍后再试；自用部署如需放宽，调整环境变量 `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` 后重建容器。
-
-## 安全说明
-
-- 默认拒绝后端访问 localhost、私有 IP、链路本地地址和保留地址。
-- 每次订阅重定向都会重新执行地址检查。
-- 订阅响应有超时和大小限制。
-- 节点检测限制节点数量、并发数、端口和超时时间：单次检测最多 100 个节点，`timeout` 夹紧到 250–10000 毫秒，`concurrent` 夹紧到 1–10。
-- 全局限流：默认每个 IP 每分钟最多 300 次请求，超限返回 `429` 和 `Retry-After`。计数只保存在内存中，重启后清零；调整见环境变量 `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX`。
-- 短链接管理可选鉴权：设置环境变量 `ADMIN_TOKEN` 后，创建、列表、删除短链接必须携带口令（`X-Admin-Token` 请求头或 `?token=` 查询参数，口令比对为等长恒定时间比对）；**未设置 `ADMIN_TOKEN` 时短链接管理无鉴权**，任何人能访问服务就能创建、列出和删除短链接，启动日志会打印警告。只在可信内网或自用时才不设置；一旦公开部署，务必设置足够长的随机口令（例如 `openssl rand -hex 32`），并优先用请求头而不是 URL 参数传递。
-- 容器默认以非 root 用户运行，使用只读根文件系统和 `no-new-privileges`。
-- 这是订阅处理工具，不负责验证节点来源是否合法或可信。请勿处理未知来源的敏感订阅。
-
-发现安全问题请按 [SECURITY.md](SECURITY.md) 的方式私密报告，不要直接公开提 Issue。
-
-## 参与贡献
-
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。变更记录见 [CHANGELOG.md](CHANGELOG.md)。
-
-## License
+## 📄 License
 
 [MIT](LICENSE)
 
-## 致谢
+## 🙏 致谢
 
 感谢开源社区的交流与反馈。本项目在 [LINUX DO](https://linux.do/) 社区分享，欢迎在社区里讨论使用中遇到的问题。
