@@ -3,6 +3,13 @@ import fs from 'node:fs'
 import { apiErrorMessage } from '../src/utils/apiError.js'
 import { copyText } from '../src/utils/clipboard.js'
 import { downloadBlob } from '../src/utils/download.js'
+import {
+    FALLBACK_RULE_PRESETS,
+    RULE_PRESET_LABELS,
+    loadRulePresetOptions,
+    rulePresetLabel,
+    toRulePresetOptions
+} from '../src/utils/rulePresets.js'
 
 assert.equal(apiErrorMessage('Invalid subscription URL'), '订阅地址格式无效')
 assert.equal(
@@ -125,5 +132,38 @@ Object.defineProperty(globalThis, 'setTimeout', { configurable: true, value: ori
 
 const healthView = fs.readFileSync(new URL('../src/views/HealthCheck.vue', import.meta.url), 'utf8')
 assert.match(healthView, /currentFilter\.value = 'all'/, 'health checks should reset stale result filters')
+
+const presetOptions = toRulePresetOptions([
+    { id: 'basic', name: 'Basic' },
+    { id: 'personal', name: 'Personal' },
+    { id: 'my-rules', name: 'My Rules', description: 'custom preset' },
+    { id: '', name: 'ignored' }
+])
+assert.deepEqual(presetOptions.map(option => option.value), ['', 'personal', 'my-rules'])
+assert.equal(presetOptions[0].label, '基础兼容规则')
+assert.equal(presetOptions[1].label, RULE_PRESET_LABELS.personal)
+assert.equal(presetOptions[2].label, 'My Rules')
+assert.equal(toRulePresetOptions(null).length, FALLBACK_RULE_PRESETS.length)
+assert.equal(rulePresetLabel('basic', []), '基础兼容规则')
+assert.equal(rulePresetLabel('my-rules', presetOptions), 'My Rules')
+assert.equal(rulePresetLabel('unknown-id', presetOptions), 'unknown-id')
+
+const fetchedOptions = await loadRulePresetOptions(async () => ({
+    ok: true,
+    json: async () => [{ id: 'standard', name: 'Standard' }, { id: 'my-rules', name: 'My Rules' }]
+}))
+assert.deepEqual(fetchedOptions.map(option => option.value), ['standard', 'my-rules'])
+const fallbackOptions = await loadRulePresetOptions(async () => {
+    throw new Error('offline')
+})
+assert.equal(fallbackOptions.length, FALLBACK_RULE_PRESETS.length)
+
+for (const view of ['../src/components/AdvancedOptions.vue', '../src/views/Merge.vue']) {
+    const source = fs.readFileSync(new URL(view, import.meta.url), 'utf8')
+    assert.match(source, /loadRulePresetOptions/, `${view} should load rule presets from the API`)
+    assert.match(source, /v-for="preset in rulePresets"/, `${view} should render presets dynamically`)
+}
+const converterView = fs.readFileSync(new URL('../src/views/Converter.vue', import.meta.url), 'utf8')
+assert.match(converterView, /currentPresetLabel/, 'converter summary should show the preset label, not the raw id')
 
 console.log('frontend utility tests passed')

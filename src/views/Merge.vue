@@ -29,11 +29,9 @@
           <label class="field">
             <span>规则模板{{ supportsRulePreset ? '' : '（仅 YAML 客户端）' }}</span>
             <select class="select" v-model="options.rulePreset" :disabled="!supportsRulePreset">
-              <option value="">基础兼容规则</option>
-              <option value="standard">标准日常分流</option>
-              <option value="developer">开发工具分流</option>
-              <option value="gaming">游戏低延迟分流</option>
-              <option value="streaming">流媒体服务分流</option>
+              <option v-for="preset in rulePresets" :key="preset.value" :value="preset.value" :title="preset.description">
+                {{ preset.label }}
+              </option>
             </select>
           </label>
 
@@ -125,17 +123,23 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { Download, Eye, GitMerge } from 'lucide-vue-next'
 import { TARGET_DEFINITIONS, getTargetDefinition } from '../../shared/targets.js'
 import { apiErrorMessage } from '../utils/apiError.js'
 import { downloadBlob } from '../utils/download.js'
+import { FALLBACK_RULE_PRESETS, loadRulePresetOptions, toRulePresetOptions } from '../utils/rulePresets.js'
 
 const urlsContent = ref('')
 const target = ref('clashmeta')
 const loading = ref(false)
 const error = ref('')
 const previewResult = ref(null)
+const rulePresets = ref(toRulePresetOptions(FALLBACK_RULE_PRESETS))
+
+onMounted(async () => {
+  rulePresets.value = await loadRulePresetOptions()
+})
 const options = reactive({
   dedupe: true,
   emoji: true,

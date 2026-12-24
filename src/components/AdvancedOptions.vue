@@ -23,11 +23,9 @@
         <label class="field">
           <span>分流规则模板{{ rulePresetEnabled ? '' : '（仅 YAML 客户端）' }}</span>
           <select class="select" v-model="options.rulePreset" :disabled="!rulePresetEnabled">
-            <option value="">基础兼容规则</option>
-            <option value="standard">标准日常分流</option>
-            <option value="developer">开发工具分流</option>
-            <option value="gaming">游戏低延迟分流</option>
-            <option value="streaming">流媒体服务分流</option>
+            <option v-for="preset in rulePresets" :key="preset.value" :value="preset.value" :title="preset.description">
+              {{ preset.label }}
+            </option>
           </select>
         </label>
 
@@ -53,8 +51,9 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { ChevronDown, SlidersHorizontal } from 'lucide-vue-next'
+import { FALLBACK_RULE_PRESETS, loadRulePresetOptions, toRulePresetOptions } from '../utils/rulePresets.js'
 
 const props = defineProps({
   modelValue: {
@@ -69,6 +68,11 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 const isOpen = ref(false)
+const rulePresets = ref(toRulePresetOptions(FALLBACK_RULE_PRESETS))
+
+onMounted(async () => {
+  rulePresets.value = await loadRulePresetOptions()
+})
 
 const options = reactive({
   emoji: props.modelValue.emoji ?? true,

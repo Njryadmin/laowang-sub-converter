@@ -1,0 +1,499 @@
+{
+  "presets": {
+    "personal": {
+      "name": "个人规则（全量规则集）",
+      "description": "Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。",
+      "groups": [
+        {
+          "name": "Manual",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "Proxy",
+            "DIRECT"
+          ]
+        },
+        {
+          "name": "Final",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "HongKong",
+            "Taiwan",
+            "Japan",
+            "Singapore",
+            "United States",
+            "Korea",
+            "DIRECT"
+          ]
+        },
+        {
+          "name": "Proxy",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Taiwan",
+            "Japan",
+            "Singapore",
+            "United States",
+            "Korea",
+            "DIRECT"
+          ]
+        },
+        {
+          "name": "AI",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "United States",
+            "Japan",
+            "Singapore",
+            "HongKong"
+          ]
+        },
+        {
+          "name": "Telegram",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Japan",
+            "Singapore"
+          ]
+        },
+        {
+          "name": "Streaming",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Taiwan",
+            "Japan",
+            "Singapore",
+            "United States"
+          ]
+        },
+        {
+          "name": "Social",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Japan",
+            "Singapore",
+            "United States"
+          ]
+        },
+        {
+          "name": "Game",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Japan",
+            "Singapore",
+            "United States"
+          ]
+        },
+        {
+          "name": "Payment",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "United States",
+            "HongKong",
+            "Japan"
+          ]
+        },
+        {
+          "name": "Google",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Taiwan",
+            "Japan",
+            "Singapore",
+            "United States"
+          ]
+        },
+        {
+          "name": "Microsoft",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Japan",
+            "Singapore",
+            "United States"
+          ]
+        },
+        {
+          "name": "Apple",
+          "type": "select",
+          "includeAll": true,
+          "proxies": [
+            "Final",
+            "HongKong",
+            "Japan",
+            "Singapore"
+          ]
+        },
+        {
+          "name": "HongKong",
+          "type": "url-test",
+          "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "Taiwan",
+          "type": "url-test",
+          "filter": "(?i)🇹🇼|台湾|台灣|\\b(TW|Taiwan)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "Japan",
+          "type": "url-test",
+          "filter": "(?i)🇯🇵|日本|东京|\\b(JP|Japan)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "Singapore",
+          "type": "url-test",
+          "filter": "(?i)🇸🇬|新加坡|狮城|\\b(SG|Singapore)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "United States",
+          "type": "url-test",
+          "filter": "(?i)🇺🇸|美国|洛杉矶|圣何塞|\\b(US|United ?States)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "Korea",
+          "type": "url-test",
+          "filter": "(?i)🇰🇷|韩国|首尔|\\b(KR|Korea)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        }
+      ],
+      "ruleProviders": {
+        "private": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/private.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/private.list"
+        },
+        "private-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/private-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/private.list"
+        },
+        "ads": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/ads.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/ads.list"
+        },
+        "ads-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/ads-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ads.list"
+        },
+        "adult": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/adult.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/adult.list"
+        },
+        "adult-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/adult-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/adult.list"
+        },
+        "networktest": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/networktest.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/networktest.list"
+        },
+        "networktest-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/networktest-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/networktest.list"
+        },
+        "ai": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/ai.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/ai.list"
+        },
+        "ai-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/ai-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ai.list"
+        },
+        "telegram": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/telegram.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/telegram.list"
+        },
+        "telegram-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/telegram-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/telegram.list"
+        },
+        "media": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/media.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/media.list"
+        },
+        "media-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/media-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/media.list"
+        },
+        "social": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/social.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/social.list"
+        },
+        "social-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/social-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/social.list"
+        },
+        "games": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/games.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/games.list"
+        },
+        "games-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/games-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/games.list"
+        },
+        "payment": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/payment.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/payment.list"
+        },
+        "payment-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/payment-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/payment.list"
+        },
+        "google": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/google.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/google.list"
+        },
+        "google-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/google-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/google.list"
+        },
+        "microsoft": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/microsoft.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/microsoft.list"
+        },
+        "microsoft-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/microsoft-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/microsoft.list"
+        },
+        "apple": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/apple.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/apple.list"
+        },
+        "apple-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/apple-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/apple.list"
+        },
+        "cn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/cn.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/cn.list"
+        },
+        "cn-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/cn-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/cn.list"
+        },
+        "proxy": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/proxy.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/proxy.list"
+        },
+        "proxy-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/proxy-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/proxy.list"
+        },
+        "cnip": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/cnip.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/cnip.list"
+        },
+        "cnip-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/cnip-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/cnip.list"
+        }
+      },
+      "rules": [
+        "RULE-SET,private,DIRECT",
+        "RULE-SET,private-cdn,DIRECT",
+        "RULE-SET,ads,REJECT",
+        "RULE-SET,ads-cdn,REJECT",
+        "RULE-SET,adult,REJECT",
+        "RULE-SET,adult-cdn,REJECT",
+        "RULE-SET,networktest,DIRECT",
+        "RULE-SET,networktest-cdn,DIRECT",
+        "RULE-SET,ai,AI",
+        "RULE-SET,ai-cdn,AI",
+        "RULE-SET,telegram,Telegram",
+        "RULE-SET,telegram-cdn,Telegram",
+        "RULE-SET,media,Streaming",
+        "RULE-SET,media-cdn,Streaming",
+        "RULE-SET,social,Social",
+        "RULE-SET,social-cdn,Social",
+        "RULE-SET,games,Game",
+        "RULE-SET,games-cdn,Game",
+        "RULE-SET,payment,Payment",
+        "RULE-SET,payment-cdn,Payment",
+        "RULE-SET,google,Google",
+        "RULE-SET,google-cdn,Google",
+        "RULE-SET,microsoft,Microsoft",
+        "RULE-SET,microsoft-cdn,Microsoft",
+        "RULE-SET,apple,Apple",
+        "RULE-SET,apple-cdn,Apple",
+        "RULE-SET,cn,DIRECT",
+        "RULE-SET,cn-cdn,DIRECT",
+        "RULE-SET,proxy,Proxy",
+        "RULE-SET,proxy-cdn,Proxy",
+        "RULE-SET,cnip,DIRECT",
+        "RULE-SET,cnip-cdn,DIRECT",
+        "GEOIP,CN,DIRECT",
+        "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
+        "MATCH,Final"
+      ]
+    }
+  }
+}

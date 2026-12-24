@@ -55,7 +55,7 @@
           <h2>输出任务</h2>
           <p>
             当前目标：<strong>{{ selectedClient }}</strong>，规则模板：
-            <strong>{{ supportsRulePreset ? (advancedOptions.rulePreset || 'basic') : '不适用' }}</strong>
+            <strong>{{ supportsRulePreset ? currentPresetLabel : '不适用' }}</strong>
           </p>
         </div>
         <div class="action-buttons">
@@ -78,13 +78,14 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { Loader2, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import ClientSelector from '../components/ClientSelector.vue'
 import AdvancedOptions from '../components/AdvancedOptions.vue'
 import ResultPanel from '../components/ResultPanel.vue'
 import { getTargetDefinition } from '../../shared/targets.js'
 import { apiErrorMessage } from '../utils/apiError.js'
+import { FALLBACK_RULE_PRESETS, loadRulePresetOptions, rulePresetLabel, toRulePresetOptions } from '../utils/rulePresets.js'
 
 const subscriptionUrl = ref('')
 const selectedClient = ref('clashmeta')
@@ -105,6 +106,12 @@ const advancedOptions = reactive({
 
 const canConvert = computed(() => subscriptionUrl.value.trim() && selectedClient.value)
 const supportsRulePreset = computed(() => getTargetDefinition(selectedClient.value)?.format === 'yaml')
+const rulePresetOptions = ref(toRulePresetOptions(FALLBACK_RULE_PRESETS))
+const currentPresetLabel = computed(() => rulePresetLabel(advancedOptions.rulePreset, rulePresetOptions.value))
+
+onMounted(async () => {
+  rulePresetOptions.value = await loadRulePresetOptions()
+})
 
 const steps = computed(() => [
   { id: '01', title: '输入来源', desc: subscriptionUrl.value.trim() ? '已填写订阅地址' : '等待订阅地址', active: Boolean(subscriptionUrl.value.trim()) },

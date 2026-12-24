@@ -278,7 +278,8 @@ docker compose up -d --force-recreate
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `PORT` | `3000` | 容器内服务监听端口 |
-| `DATA_DIR` | `/app/data` | 短链接数据目录 |
+| `DATA_DIR` | `/app/data` | 短链接与自定义规则模板的数据目录 |
+| `RULES_FILE` | `${DATA_DIR}/rules.json` | 自定义规则模板 JSON 文件路径，见[自定义分流规则模板](#自定义分流规则模板) |
 | `PUBLIC_BASE_URL` | 空 | 生成短链接时使用的公网根地址 |
 | `TRUST_PROXY` | `1` | Express 信任的反向代理跳数或规则 |
 | `ALLOW_PRIVATE_SUBSCRIPTION_URLS` | `0` | 是否允许后端访问 localhost、内网 IP 和 `.local` 域名 |
@@ -321,6 +322,86 @@ sudo chown -R 10001:10001 /opt/laowang-sub-converter/data
 sudo chmod 750 /opt/laowang-sub-converter/data
 ```
 
+## 自定义分流规则模板
+
+YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）支持“分流规则模板”，可通过转换接口的 `rulePreset` 参数或页面“高级转换选项 → 分流规则模板”选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
+
+| 来源 | 位置 | 说明 |
+| --- | --- | --- |
+| 内置预设 | `server/utils/rules.js` | `basic`、`standard`、`developer`、`gaming`、`streaming` |
+| 仓库自带 JSON 预设 | `server/presets/*.json` | `personal`：personal-rules 的分组与规则顺序，使用 `rule-providers` + `RULE-SET`，需 mihomo / Clash.Meta 等支持规则集提供者的客户端 |
+| 自定义 JSON 模板 | `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径） | 可新增模板或覆盖已有 id，修改后无需重启，下一次请求即生效 |
+
+### 挂载自定义模板（Docker 不重建镜像）
+
+仓库根目录的 `rules.example.json` 是可直接改用的示例模板，把它放到数据目录即可：
+
+```bash
+# 绑定挂载 ./data 的部署
+sudo cp rules.example.json ./data/rules.json
+sudo chown 10001:10001 ./data/rules.json
+```
+
+```bash
+# 命名卷部署（仓库自带 docker-compose.yml）
+docker cp rules.example.json laowang-sub-converter:/app/data/rules.json
+```
+
+或单独挂载文件：
+
+```yaml
+volumes:
+  - ./data:/app/data
+  - ./rules.json:/app/data/rules.json:ro
+```
+
+转换接口示例：
+
+```bash
+curl "http://127.0.0.1:3000/api/convert?target=mihomo&url=<订阅>&rulePreset=my-rules" -o config.yaml
+curl http://127.0.0.1:3000/api/rules/presets
+```
+
+### 模板格式
+
+```json
+{
+  "presets": {
+    "my-rules": {
+      "name": "我的分流模板",
+      "description": "显示在下拉框提示中的说明",
+      "groups": [
+        { "name": "🚀 节点选择", "type": "select", "proxies": ["♻️ 自动选择", "DIRECT"], "includeAll": true },
+        { "name": "♻️ 自动选择", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
+        { "name": "🇭🇰 香港", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "interval": 300, "tolerance": 50 }
+      ],
+      "ruleProviders": {
+        "cn": { "behavior": "classical", "format": "text", "interval": 86400, "url": "https://example.com/cn.list" }
+      },
+      "rules": ["RULE-SET,cn,DIRECT", "MATCH,🚀 节点选择"]
+    }
+  }
+}
+```
+
+字段说明：
+
+- `groups[].type`：`select`、`url-test`、`fallback`、`load-balance`、`relay`；`url-test` / `fallback` / `load-balance` 会自动纳入全部节点。
+- `groups[].includeAll`：`true` 时把全部节点追加到该策略组的 `proxies`。
+- `groups[].filter`：按节点名正则筛选组内节点（支持 `(?i)` 忽略大小写前缀）；没有匹配节点时回退为全部节点，避免生成空策略组。
+- `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 规则引用，仅 mihomo / Clash.Meta 等客户端可解析。
+- `rules`：规则字符串数组，顺序即匹配顺序。
+- 模板 id（`presets` 的键）只能由字母、数字、`_`、`-` 组成，以字母或数字开头，最长 32 个字符；不符合的模板会被跳过。
+- 加载时会校验规则引用的策略组、策略（`DIRECT` / `REJECT` 等）与 `rule-providers` 名称；引用不存在的规则会被丢弃并在服务日志打印 `[rules]` 警告；JSON 损坏或校验不通过的整个模板会被忽略，不影响内置预设。
+
+`personal` 预设的分组与规则来自 `Njryadmin/personal-rules` 的 `config/policy.json` 与 `dist/mihomo/profile.yaml`（`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源），内容维护在 `server/presets/personal.json`。personal-rules 更新策略后可重新生成：
+
+```bash
+node scripts/build-personal-preset.mjs ../personal-rules
+```
+
+它使用 `RULE-SET` 与 `AND,((NETWORK,udp),(DST-PORT,443)),REJECT`，仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请使用 `basic`～`streaming` 或自建内联规则模板。
+
 ## API
 
 ### 订阅转换
@@ -348,7 +429,7 @@ curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexamp
 | `include` | 仅保留匹配关键词的节点，多个关键词使用 `\|` 分隔 |
 | `exclude` | 排除匹配关键词的节点，多个关键词使用 `\|` 分隔 |
 | `rename` | 重命名规则，例如 `旧名称->新名称` |
-| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming` |
+| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id（见[自定义分流规则模板](#自定义分流规则模板)） |
 
 ### 订阅合并
 

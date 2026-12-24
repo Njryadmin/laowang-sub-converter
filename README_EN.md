@@ -227,7 +227,8 @@ curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converte
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3000` | Port the service listens on inside the container |
-| `DATA_DIR` | `/app/data` | Short link data directory |
+| `DATA_DIR` | `/app/data` | Data directory for short links and custom rule presets |
+| `RULES_FILE` | `${DATA_DIR}/rules.json` | Path to a custom rule preset JSON file, see [Custom rule presets](#custom-rule-presets) |
 | `PUBLIC_BASE_URL` | empty | Public base URL used when generating short links |
 | `TRUST_PROXY` | `1` | Number of trusted reverse-proxy hops (Express setting) |
 | `ALLOW_PRIVATE_SUBSCRIPTION_URLS` | `0` | Whether the backend may fetch localhost, private IPs and `.local` domains |
@@ -265,6 +266,84 @@ sudo chown -R 10001:10001 /opt/laowang-sub-converter/data
 sudo chmod 750 /opt/laowang-sub-converter/data
 ```
 
+## Custom rule presets
+
+YAML targets (`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`) accept a rule preset via the `rulePreset` parameter or the “分流规则模板” selector in the converter UI. Presets are merged in this order, later sources overriding earlier ones with the same id:
+
+| Source | Location | Notes |
+| --- | --- | --- |
+| Built-in presets | `server/utils/rules.js` | `basic`, `standard`, `developer`, `gaming`, `streaming` |
+| Bundled JSON presets | `server/presets/*.json` | `personal`: mirrors the `personal-rules` groups and rule order using `rule-providers` + `RULE-SET`; needs a client that supports rule providers (mihomo / Clash.Meta) |
+| Custom JSON presets | `${DATA_DIR}/rules.json` (or the path in `RULES_FILE`) | Add new presets or override existing ids; reloaded on the next request without restarting |
+
+### Mount a custom preset (no image rebuild)
+
+`rules.example.json` in the repo root is a ready-to-edit example. Copy it into the data directory:
+
+```bash
+# bind-mounted ./data deployment
+sudo cp rules.example.json ./data/rules.json
+sudo chown 10001:10001 ./data/rules.json
+```
+
+```bash
+# named volume deployment (bundled docker-compose.yml)
+docker cp rules.example.json laowang-sub-converter:/app/data/rules.json
+```
+
+Or mount the file directly:
+
+```yaml
+volumes:
+  - ./data:/app/data
+  - ./rules.json:/app/data/rules.json:ro
+```
+
+Then select the preset by id:
+
+```bash
+curl "http://127.0.0.1:3000/api/convert?target=mihomo&url=<subscription>&rulePreset=my-rules" -o config.yaml
+curl http://127.0.0.1:3000/api/rules/presets
+```
+
+### Preset format
+
+```json
+{
+  "presets": {
+    "my-rules": {
+      "name": "My preset",
+      "description": "Shown as a tooltip in the preset selector",
+      "groups": [
+        { "name": "🚀 节点选择", "type": "select", "proxies": ["♻️ 自动选择", "DIRECT"], "includeAll": true },
+        { "name": "♻️ 自动选择", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
+        { "name": "🇭🇰 香港", "type": "url-test", "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b", "interval": 300, "tolerance": 50 }
+      ],
+      "ruleProviders": {
+        "cn": { "behavior": "classical", "format": "text", "interval": 86400, "url": "https://example.com/cn.list" }
+      },
+      "rules": ["RULE-SET,cn,DIRECT", "MATCH,🚀 节点选择"]
+    }
+  }
+}
+```
+
+- `groups[].type`: `select`, `url-test`, `fallback`, `load-balance` or `relay`; `url-test` / `fallback` / `load-balance` groups automatically include every node.
+- `groups[].includeAll`: when `true`, append all node names to the group's `proxies`.
+- `groups[].filter`: keep only nodes whose name matches the regex (the `(?i)` prefix is supported); if nothing matches the group falls back to all nodes so it is never empty.
+- `ruleProviders` (optional): emitted as `rule-providers` for `RULE-SET,<name>,<policy>` rules; only mihomo / Clash.Meta style clients understand these.
+- `rules`: rule strings, in matching order.
+- Preset ids (the keys of `presets`) may only contain letters, digits, `_` and `-`, must start with a letter or digit, and are limited to 32 characters; other ids are skipped.
+- When a file loads, rules referencing unknown groups, policies or rule providers are dropped with a `[rules]` warning in the server log; a malformed or invalid file is ignored without affecting the built-in presets.
+
+The `personal` preset is generated from `Njryadmin/personal-rules` (`config/policy.json` and `dist/mihomo/profile.yaml`) and lives in `server/presets/personal.json`. Regenerate it after personal-rules changes its policy:
+
+```bash
+node scripts/build-personal-preset.mjs ../personal-rules
+```
+
+It relies on `RULE-SET` and `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and is intended for mihomo-family targets (`clashmeta`, `mihomo`, `clashverge`, `clashnyanpasu`, `flclash`); legacy `clash` and `stash` targets are untested, use `basic`–`streaming` or an inline custom preset there.
+
 ## API
 
 ### Subscription conversion
@@ -292,7 +371,7 @@ Common parameters:
 | `include` | Keep only nodes matching keywords, separated by `\|` |
 | `exclude` | Exclude nodes matching keywords, separated by `\|` |
 | `rename` | Rename rule, e.g. `old name->new name` |
-| `rulePreset` | `basic`, `standard`, `developer`, `gaming`, `streaming` |
+| `rulePreset` | `basic`, `standard`, `developer`, `gaming`, `streaming`, `personal`, or a custom preset id (see [Custom rule presets](#custom-rule-presets)) |
 
 ### Subscription merging
 

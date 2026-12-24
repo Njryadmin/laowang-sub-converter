@@ -1,0 +1,50 @@
+{
+  "presets": {
+    "my-rules": {
+      "name": "我的分流模板",
+      "description": "示例：自定义分组 + 内联规则。挂载到 DATA_DIR/rules.json 后在“分流规则模板”下拉框里选择 my-rules。",
+      "groups": [
+        {
+          "name": "🚀 节点选择",
+          "type": "select",
+          "proxies": ["♻️ 自动选择", "DIRECT"],
+          "includeAll": true
+        },
+        {
+          "name": "♻️ 自动选择",
+          "type": "url-test",
+          "url": "http://www.gstatic.com/generate_204",
+          "interval": 300
+        },
+        {
+          "name": "🇭🇰 香港",
+          "type": "url-test",
+          "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "AI",
+          "type": "select",
+          "proxies": ["🚀 节点选择", "♻️ 自动选择"]
+        },
+        {
+          "name": "Final",
+          "type": "select",
+          "proxies": ["🚀 节点选择", "DIRECT"],
+          "includeAll": true
+        }
+      ],
+      "rules": [
+        "DOMAIN-SUFFIX,openai.com,AI",
+        "DOMAIN-SUFFIX,chatgpt.com,AI",
+        "DOMAIN-SUFFIX,anthropic.com,AI",
+        "DOMAIN-SUFFIX,claude.ai,AI",
+        "DOMAIN-SUFFIX,cn,DIRECT",
+        "GEOIP,CN,DIRECT",
+        "MATCH,Final"
+      ]
+    }
+  }
+}

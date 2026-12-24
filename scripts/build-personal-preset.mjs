@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// Regenerate server/presets/personal.json from a personal-rules checkout.
+//
+// Usage:
+//   node scripts/build-personal-preset.mjs <path-to-personal-rules>
+//
+// It reads config/policy.json (groups, rule order, provider -> policy mapping)
+// and expects the rulesets to live under dist/rules/<name>.list in the same
+// repository. Re-run it whenever personal-rules changes its policy or rules.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const outputFile = path.join(__dirname, '../server/presets/personal.json')
+const REPO = 'Njryadmin/personal-rules'
+const BRANCH = 'main'
+const HEALTH_URL = 'http://1.1.1.1/generate_204'
+
+const sourceRoot = process.argv[2]
+if (!sourceRoot) {
+    console.error('Usage: node scripts/build-personal-preset.mjs <path-to-personal-rules>')
+    process.exit(1)
+}
+
+const policyFile = path.join(sourceRoot, 'config', 'policy.json')
+const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'))
+
+const groups = Object.entries(policy.groups || {}).map(([name, group]) => {
+    const item = { name, type: group.type || 'select' }
+    if (group.includeAll) item.includeAll = true
+    if (group.type === 'url-test') {
+        if (group.filter) item.filter = group.filter
+        item.url = HEALTH_URL
+        item.interval = 300
+        item.tolerance = 50
+    } else {
+        item.proxies = Array.isArray(group.proxies) ? [...group.proxies] : []
+    }
+    return item
+})
+
+const providerUrl = (name, cdn) => cdn
+    ? `https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}/dist/rules/${name}.list`
+    : `https://raw.githubusercontent.com/${REPO}/${BRANCH}/dist/rules/${name}.list`
+
+const ruleProviders = {}
+const rules = []
+for (const rule of policy.rules || []) {
+    if (rule.provider) {
+        const name = rule.provider
+        const policyName = rule.policy
+        for (const variant of [name, `${name}-cdn`]) {
+            const cdn = variant !== name
+            ruleProviders[variant] = {
+                type: 'http',
+                behavior: 'classical',
+                format: 'text',
+                interval: 86400,
+                path: `./ruleset/${variant}.list`,
+                url: providerUrl(name, cdn)
+            }
+            rules.push(`RULE-SET,${variant},${policyName}`)
+        }
+    } else if (rule.geoip) {
+        rules.push(`GEOIP,${rule.geoip},${rule.policy}`)
+    } else if (rule.raw) {
+        rules.push(rule.raw)
+    }
+}
+
+const presets = {
+    personal: {
+        name: '个人规则（全量规则集）',
+        description: 'Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。',
+        groups,
+        ruleProviders,
+        rules
+    }
+}
+
+const text = `${JSON.stringify({ presets }, null, 2)}\n`.replace(/\r?\n/g, '\r\n')
+fs.mkdirSync(path.dirname(outputFile), { recursive: true })
+fs.writeFileSync(outputFile, text)
+console.log(`Wrote ${path.relative(process.cwd(), outputFile)}: ${groups.length} groups, ${Object.keys(ruleProviders).length} rule-providers, ${rules.length} rules`)

@@ -5,6 +5,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import yaml from 'js-yaml'
 
 const b64 = value => Buffer.from(value).toString('base64')
 
@@ -154,7 +155,119 @@ async function main() {
 
         const presets = await request(appPort, 'GET', '/api/rules/presets')
         assert.equal(presets.status, 200, presets.body)
-        assert.ok(JSON.parse(presets.body).some(preset => preset.id === 'standard'))
+        const presetList = JSON.parse(presets.body)
+        assert.ok(presetList.some(preset => preset.id === 'standard'))
+        const personalPreset = presetList.find(preset => preset.id === 'personal')
+        assert.ok(personalPreset, 'bundled personal preset should be listed')
+        assert.equal(personalPreset.hasRuleProviders, true)
+
+        const exampleFile = JSON.parse(fs.readFileSync('rules.example.json', 'utf8'))
+        assert.ok(exampleFile.presets['my-rules'].groups.length > 0, 'rules.example.json should stay valid')
+
+        // Custom presets mounted through DATA_DIR/rules.json load without a restart.
+        const customPresetFile = path.join(dataDir, 'rules.json')
+        fs.writeFileSync(customPresetFile, JSON.stringify({
+            presets: {
+                'my-rules': {
+                    name: 'My Rules',
+                    description: 'Custom preset for tests',
+                    groups: [
+                        { name: 'Proxy', type: 'select', proxies: ['Auto', 'DIRECT'], includeAll: true },
+                        { name: 'Auto', type: 'url-test', url: 'http://www.gstatic.com/generate_204', interval: 300 },
+                        { name: 'SS Only', type: 'url-test', filter: '(?i)^Mock-SS$', interval: 300 },
+                        { name: 'Fallback Any', type: 'url-test', filter: 'ZZZ-NO-MATCH', interval: 300 }
+                    ],
+                    ruleProviders: {
+                        custom: {
+                            type: 'http',
+                            behavior: 'classical',
+                            format: 'text',
+                            interval: 86400,
+                            path: './ruleset/custom.list',
+                            url: 'https://example.com/custom.list'
+                        }
+                    },
+                    rules: [
+                        'RULE-SET,custom,Proxy',
+                        'DOMAIN-SUFFIX,example.com,SS Only',
+                        'DOMAIN-SUFFIX,dropped.example,Missing Group',
+                        'RULE-SET,missing,Proxy',
+                        'MATCH,Proxy'
+                    ]
+                }
+            }
+        }))
+        const customPresets = await request(appPort, 'GET', '/api/rules/presets')
+        assert.equal(customPresets.status, 200, customPresets.body)
+        const customPreset = JSON.parse(customPresets.body).find(preset => preset.id === 'my-rules')
+        assert.ok(customPreset, 'custom preset from DATA_DIR/rules.json should be listed')
+        assert.equal(customPreset.ruleCount, 3, 'rules with unknown groups or providers should be dropped')
+        assert.equal(customPreset.groupCount, 4)
+
+        const customConvert = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=mihomo&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=my-rules`
+        )
+        assert.equal(customConvert.status, 200, customConvert.body)
+        const customConfig = yaml.load(customConvert.body.replace(/^#.*\n/gm, ''))
+        const groupByName = new Map(customConfig['proxy-groups'].map(group => [group.name, group]))
+        assert.deepEqual(groupByName.get('SS Only').proxies, ['Mock-SS'])
+        assert.deepEqual(groupByName.get('Fallback Any').proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
+        assert.deepEqual(
+            groupByName.get('Proxy').proxies,
+            ['Auto', 'DIRECT', 'Mock-SS', 'Mock-VMess', 'Mock-AnyTLS']
+        )
+        assert.equal(groupByName.get('SS Only').filter, undefined)
+        assert.equal(groupByName.get('Proxy').includeAll, undefined)
+        assert.deepEqual(customConfig['rule-providers'].custom, {
+            type: 'http',
+            behavior: 'classical',
+            format: 'text',
+            interval: 86400,
+            path: './ruleset/custom.list',
+            url: 'https://example.com/custom.list'
+        })
+        assert.deepEqual(customConfig.rules, [
+            'RULE-SET,custom,Proxy',
+            'DOMAIN-SUFFIX,example.com,SS Only',
+            'MATCH,Proxy'
+        ])
+
+        const personalConvert = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=mihomo&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=personal`
+        )
+        assert.equal(personalConvert.status, 200, personalConvert.body)
+        const personalConfig = yaml.load(personalConvert.body.replace(/^#.*\n/gm, ''))
+        assert.equal(personalConfig['rule-providers'].cn.format, 'text')
+        assert.equal(personalConfig['rule-providers'].cn.behavior, 'classical')
+        assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
+        const hongKongGroup = personalConfig['proxy-groups'].find(group => group.name === 'HongKong')
+        assert.equal(hongKongGroup.type, 'url-test')
+        assert.equal(hongKongGroup.filter, undefined)
+        assert.deepEqual(hongKongGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
+        const aiGroup = personalConfig['proxy-groups'].find(group => group.name === 'AI')
+        assert.ok(aiGroup.proxies.includes('Mock-SS'), 'includeAll selects should list nodes')
+        assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,Final')
+
+        // A malformed custom file must never break preset listing or conversion.
+        await new Promise(resolve => setTimeout(resolve, 25))
+        fs.writeFileSync(customPresetFile, '{ not valid json')
+        const brokenPresets = await request(appPort, 'GET', '/api/rules/presets')
+        assert.equal(brokenPresets.status, 200, brokenPresets.body)
+        const brokenList = JSON.parse(brokenPresets.body)
+        assert.ok(brokenList.some(preset => preset.id === 'personal'))
+        assert.ok(brokenList.every(preset => preset.id !== 'my-rules'))
+        const brokenFallback = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=mihomo&url=${encodeURIComponent(sub1)}&rulePreset=my-rules`
+        )
+        assert.equal(brokenFallback.status, 200, brokenFallback.body)
+        assert.match(brokenFallback.body, /GEOIP,CN,DIRECT/)
+        assert.doesNotMatch(brokenFallback.body, /RULE-SET,custom/)
 
         const targets = await request(appPort, 'GET', '/api/targets')
         assert.equal(targets.status, 200)

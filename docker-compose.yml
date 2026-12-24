@@ -11,6 +11,8 @@ services:
       - "3000:3000"
     volumes:
       - laowang-data:/app/data
+      # Optional custom rule presets (adds/overrides presets without rebuilding the image):
+      # - ./rules.json:/app/data/rules.json:ro
     restart: unless-stopped
     read_only: true
     tmpfs:
