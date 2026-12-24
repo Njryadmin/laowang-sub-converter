@@ -15,6 +15,9 @@
             "🇸🇬 Singapore",
             "🇺🇸 United States",
             "🇰🇷 Korea",
+            "🌐 Other",
+            "🏠 HomeBroadband",
+            "💰 LowRate",
             "♻️ Auto",
             "DIRECT"
           ]
@@ -33,6 +36,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -48,6 +52,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇺🇸 United States",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -60,6 +65,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"
@@ -71,6 +77,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -84,6 +91,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -97,6 +105,7 @@
           "proxies": [
             "DIRECT",
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -109,6 +118,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇺🇸 United States",
             "🇭🇰 HongKong",
             "🇯🇵 Japan"
@@ -120,6 +130,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -133,6 +144,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -145,6 +157,7 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
+            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"
@@ -153,7 +166,7 @@
         {
           "name": "🇭🇰 HongKong",
           "type": "url-test",
-          "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b",
+          "filter": "(?i)(🇭🇰|港|\\bHK(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|hk|Hong Kong|HongKong|hongkong|HONG KONG|HONGKONG|深港|HKG|九龙|Kowloon|新界|沙田|荃湾|葵涌)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
@@ -161,7 +174,7 @@
         {
           "name": "🇹🇼 Taiwan",
           "type": "url-test",
-          "filter": "(?i)🇹🇼|台湾|台灣|\\b(TW|Taiwan)\\b",
+          "filter": "(?i)(🇹🇼|🇼🇸|台|新北|彰化|\\bTW(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Taiwan|TAIWAN|TWN|TPE|ROC)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
@@ -169,7 +182,7 @@
         {
           "name": "🇯🇵 Japan",
           "type": "url-test",
-          "filter": "(?i)🇯🇵|日本|东京|\\b(JP|Japan)\\b",
+          "filter": "(?i)(🇯🇵|日本|川日|东京|大阪|泉日|埼玉|沪日|深日|(?<!尼|-)日|\\bJP(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Japan|JAPAN|JPN|NRT|HND|KIX|TYO|OSA|关西|Kansai|KANSAI)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
@@ -177,7 +190,7 @@
         {
           "name": "🇸🇬 Singapore",
           "type": "url-test",
-          "filter": "(?i)🇸🇬|新加坡|狮城|\\b(SG|Singapore)\\b",
+          "filter": "(?i)(🇸🇬|新加坡|坡|狮城|\\bSG(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Singapore|SINGAPORE|SIN)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
@@ -185,7 +198,7 @@
         {
           "name": "🇺🇸 United States",
           "type": "url-test",
-          "filter": "(?i)🇺🇸|美国|洛杉矶|圣何塞|\\b(US|United ?States)\\b",
+          "filter": "(?i)(🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|纽纽|亚特兰大|迈阿密|华盛顿|\\bUS(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|United States|UnitedStates|UNITED STATES|USA|America|AMERICA|JFK|EWR|IAD|ATL|ORD|MIA|NYC|LAX|SFO|SEA|DFW|SJC)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
@@ -193,10 +206,42 @@
         {
           "name": "🇰🇷 Korea",
           "type": "url-test",
-          "filter": "(?i)🇰🇷|韩国|首尔|\\b(KR|Korea)\\b",
+          "filter": "(?i)(🇰🇷|\\bKR(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Korea|KOREA|KOR|首尔|韩|韓|春川|Chuncheon|ICN)",
           "url": "http://1.1.1.1/generate_204",
           "interval": 300,
           "tolerance": 50
+        },
+        {
+          "name": "🌐 Other",
+          "type": "url-test",
+          "filter": "(?i)(^(?!.*(🇭🇰|港|\\bHK(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|hk|Hong Kong|HongKong|hongkong|HONG KONG|HONGKONG|深港|HKG|九龙|Kowloon|新界|沙田|荃湾|葵涌|🇹🇼|🇼🇸|台|新北|彰化|\\bTW(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Taiwan|TAIWAN|TWN|TPE|ROC|🇯🇵|日本|川日|东京|大阪|泉日|埼玉|沪日|深日|(?<!尼|-)日|\\bJP(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Japan|JAPAN|JPN|NRT|HND|KIX|TYO|OSA|关西|Kansai|KANSAI|🇸🇬|新加坡|坡|狮城|\\bSG(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Singapore|SINGAPORE|SIN|🇺🇸|美|波特兰|达拉斯|俄勒冈|凤凰城|费利蒙|硅谷|拉斯维加斯|洛杉矶|圣何塞|圣克拉拉|西雅图|芝加哥|纽约|纽纽|亚特兰大|迈阿密|华盛顿|\\bUS(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|United States|UnitedStates|UNITED STATES|USA|America|AMERICA|JFK|EWR|IAD|ATL|ORD|MIA|NYC|LAX|SFO|SEA|DFW|SJC|🇰🇷|\\bKR(?:[-_ ]?\\d+(?:[-_ ]?[A-Za-z]{2,})?)?\\b|Korea|KOREA|KOR|首尔|韩|韓|春川|Chuncheon|ICN|家宽|家庭宽带|住宅|Residential|低倍率|低倍|(?<![\\d\\.])0?\\.\\d+(?![0-9])(?:x|倍)?|倍率[:： ]?0?\\.\\d+)).*)",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "🏠 HomeBroadband",
+          "type": "url-test",
+          "filter": "(?i)(家宽|家庭宽带|住宅|Residential)",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "💰 LowRate",
+          "type": "url-test",
+          "filter": "(?i)(低倍率|低倍|(?<![\\d\\.])0?\\.\\d+(?![0-9])(?:x|倍)?|倍率[:： ]?0?\\.\\d+)",
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
+        },
+        {
+          "name": "🔌 NonstandardPort",
+          "type": "select",
+          "proxies": [
+            "DIRECT",
+            "🚀 Proxies"
+          ]
         }
       ],
       "ruleProviders": {
@@ -492,6 +537,9 @@
         "RULE-SET,cnip-cdn,DIRECT",
         "GEOIP,CN,DIRECT",
         "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
+        "DST-PORT,1-79,🔌 NonstandardPort",
+        "DST-PORT,81-442,🔌 NonstandardPort",
+        "DST-PORT,444-65535,🔌 NonstandardPort",
         "MATCH,🚀 Proxies"
       ]
     }

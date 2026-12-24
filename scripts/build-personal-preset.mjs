@@ -43,7 +43,11 @@ const GROUP_EMOJI = {
     Japan: '🇯🇵',
     Singapore: '🇸🇬',
     'United States': '🇺🇸',
-    Korea: '🇰🇷'
+    Korea: '🇰🇷',
+    Other: '🌐',
+    HomeBroadband: '🏠',
+    LowRate: '💰',
+    NonstandardPort: '🔌'
 }
 
 const displayName = name => (GROUP_EMOJI[name] ? `${GROUP_EMOJI[name]} ${name}` : name)

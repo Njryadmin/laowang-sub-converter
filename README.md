@@ -58,7 +58,7 @@
 
 相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加了自定义分流规则模板能力：
 
-- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🚀 Proxies / ♻️ Auto / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，以及 🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、35 条规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，聚合六个地区组并提供 `♻️ Auto` 全部节点自动测速（默认入口为 🇭🇰 HongKong）；`🎮 Game` 的默认项为 `DIRECT`。
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🚀 Proxies / ♻️ Auto / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组，以及 🌐 Other、🏠 HomeBroadband、💰 LowRate 三个补充 url-test 过滤组和 🔌 NonstandardPort 非标端口 select 组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、38 条规则，末段含 3 条 `DST-PORT` 非标端口规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，聚合六个地区组与三个补充组并提供 `♻️ Auto` 全部节点自动测速（默认入口为 🇭🇰 HongKong）；10 个业务/兜底组在 `🚀 Proxies` 之后都提供 `♻️ Auto`，`🎮 Game` 的默认项为 `DIRECT`；`🔌 NonstandardPort` 默认 `DIRECT`，可切到 `🚀 Proxies`。
 - **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 是可直接改用的示例。
 - **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀），模板可声明 `ruleProviders` 输出为 `rule-providers`。
 - **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉改为从 `/api/rules/presets` 加载，自定义模板显示自身名称。
@@ -418,7 +418,7 @@ curl http://127.0.0.1:3000/api/rules/presets
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
 
-它使用 `RULE-SET` 与 `AND,((NETWORK,udp),(DST-PORT,443)),REJECT`，仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请使用 `basic`～`streaming` 或自建内联规则模板。
+它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请使用 `basic`～`streaming` 或自建内联规则模板。
 
 ## API
 

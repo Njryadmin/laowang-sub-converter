@@ -262,6 +262,27 @@ async function main() {
         assert.equal(proxiesGroup.proxies[0], '🇭🇰 HongKong', 'Proxies keeps HongKong as the default entry')
         assert.ok(proxiesGroup.proxies.includes('♻️ Auto'), 'Proxies should offer the auto url-test group')
         assert.ok(proxiesGroup.proxies.includes('DIRECT'), 'Proxies should allow DIRECT')
+        const otherGroup = personalConfig['proxy-groups'].find(group => group.name === '🌐 Other')
+        assert.equal(otherGroup.type, 'url-test')
+        const broadbandGroup = personalConfig['proxy-groups'].find(group => group.name === '🏠 HomeBroadband')
+        assert.equal(broadbandGroup.type, 'url-test')
+        const lowRateGroup = personalConfig['proxy-groups'].find(group => group.name === '💰 LowRate')
+        assert.equal(lowRateGroup.type, 'url-test')
+        const nonstandardGroup = personalConfig['proxy-groups'].find(group => group.name === '🔌 NonstandardPort')
+        assert.equal(nonstandardGroup.type, 'select')
+        assert.deepEqual(nonstandardGroup.proxies, ['DIRECT', '🚀 Proxies'])
+        assert.ok(aiGroup.proxies.includes('♻️ Auto'), 'business groups should offer the Auto url-test group')
+        const dstPortRules = [
+            'DST-PORT,1-79,🔌 NonstandardPort',
+            'DST-PORT,81-442,🔌 NonstandardPort',
+            'DST-PORT,444-65535,🔌 NonstandardPort'
+        ]
+        const matcherIndex = personalConfig.rules.indexOf('MATCH,🚀 Proxies')
+        for (const rule of dstPortRules) {
+            const ruleIndex = personalConfig.rules.indexOf(rule)
+            assert.ok(ruleIndex >= 0, `personal preset should emit ${rule}`)
+            assert.ok(ruleIndex < matcherIndex, `${rule} must come before MATCH`)
+        }
         const autoGroup = personalConfig['proxy-groups'].find(group => group.name === '♻️ Auto')
         assert.equal(autoGroup.type, 'url-test')
         assert.equal(autoGroup.filter, undefined)
