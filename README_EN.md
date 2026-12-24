@@ -289,6 +289,7 @@ It relies on `RULE-SET`, `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and three `
 
 The `shadowrocket` target emits Base64 share links by default; as soon as `rulePreset` is set (any preset picked in the UI), it switches to a Surge-compatible `.conf` profile with `[General]`, `[Proxy]` (node lines), `[Proxy Group]` (policy group lines) and `[Rule]` (rule lines). The syntax follows publicly documented Shadowrocket config samples and field notes:
 
+- `[General]` always carries `bypass-system = true`, `skip-proxy = …` and the DNS policy: `dns-server = 223.5.5.5, 119.29.29.29`, `fallback-dns-server = https://1.1.1.1/dns-query#proxy` (fallback through the proxy), `direct-dns-server = https://223.5.5.5/dns-query`, `proxy-dns-server = 223.5.5.5` (node hostnames only), `ipv6 = false` and `private-ip-answer = false`.
 - `MATCH,<policy>` becomes `FINAL,<policy>`; `RULE-SET,<provider>,<policy>` becomes `RULE-SET,<provider url>,<policy>` (the `personal` preset keeps one line for the raw source and one for jsDelivr).
 - `GEOIP,LAN,<policy>` expands into seven private-range `IP-CIDR,<cidr>,<policy>,no-resolve` rules; `NETWORK,udp|tcp` inside logical rules becomes `PROTOCOL,UDP|TCP`; other rule types keep their order.
 - Group types `select` / `url-test` / `fallback` / `load-balance` are written as-is (`relay` falls back to `select`) with the emitted node and group names as members; `url-test` groups carry `url` / `interval` / `tolerance`.

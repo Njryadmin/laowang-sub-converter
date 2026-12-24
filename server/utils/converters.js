@@ -358,6 +358,20 @@ const SHADOWROCKET_SIMPLE_RULES = new Set([
 ])
 const SHADOWROCKET_LOGICAL_RULES = new Set(['AND', 'OR', 'NOT'])
 const SHADOWROCKET_TEST_URL = 'http://www.gstatic.com/generate_204'
+// Global DNS policy for [General]: mainland resolvers answer direct and local
+// (IP/GEOIP) lookups, Cloudflare DoH over the proxy is the fallback, node
+// hostnames resolve through 223.5.5.5, and IPv6 / private-IP answers are turned
+// off so traffic cannot bypass the rule set.
+const SHADOWROCKET_GENERAL_LINES = [
+    'bypass-system = true',
+    'skip-proxy = localhost,127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10,*.local',
+    'dns-server = 223.5.5.5, 119.29.29.29',
+    'fallback-dns-server = https://1.1.1.1/dns-query#proxy',
+    'direct-dns-server = https://223.5.5.5/dns-query',
+    'proxy-dns-server = 223.5.5.5',
+    'ipv6 = false',
+    'private-ip-answer = false'
+]
 
 function convertToShadowrocket(nodes, options) {
     const presetId = options.rulePreset || 'basic'
@@ -417,8 +431,7 @@ function convertToShadowrocket(nodes, options) {
         ...header,
         '',
         '[General]',
-        'bypass-system = true',
-        'skip-proxy = localhost,127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10,*.local',
+        ...SHADOWROCKET_GENERAL_LINES,
         '',
         '[Proxy]',
         ...proxies.map(proxy => proxy.line),

@@ -289,6 +289,7 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 `shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
 
+- `[General]` 固定写入 `bypass-system = true`、`skip-proxy = …` 与 DNS 策略：`dns-server = 223.5.5.5, 119.29.29.29`、`fallback-dns-server = https://1.1.1.1/dns-query#proxy`（主 DNS 失败时走代理回落）、`direct-dns-server = https://223.5.5.5/dns-query`、`proxy-dns-server = 223.5.5.5`（仅解析节点自身域名）、`ipv6 = false`、`private-ip-answer = false`。
 - `MATCH,<策略>` → `FINAL,<策略>`；`RULE-SET,<provider>,<策略>` → `RULE-SET,<provider 的 url>,<策略>`（`personal` 预设的 raw 与 jsDelivr 双源各输出一条）。
 - `GEOIP,LAN,<策略>` 展开为 7 条私有网段 `IP-CIDR,<cidr>,<策略>,no-resolve`；复合规则中的 `NETWORK,udp|tcp` 改写为 `PROTOCOL,UDP|TCP`，其余规则类型按原顺序输出。
 - 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`），成员是实际写出的节点名与策略组名；`url-test` 组带 `url` / `interval` / `tolerance`。
