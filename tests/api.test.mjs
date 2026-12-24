@@ -93,18 +93,35 @@ async function main() {
     const unitGroups = applyRulePreset(keptNodes, 'personal').proxyGroups
     const unitByName = new Map(unitGroups.map(group => [group.name, group]))
     assert.ok(!unitByName.has('♻️ Auto'), 'personal preset should no longer define the Auto group')
+    assert.deepEqual(unitByName.get('🚀 Select').proxies, keptNodes, 'Select (includeAll) lists every kept node')
     assert.deepEqual(unitByName.get('🇭🇰 HongKong').proxies, ['🇭🇰 [Hong Kong] 香港1-极速稳定'])
     assert.deepEqual(unitByName.get('🌐 Other').proxies, ['🌐 [Argentina] 阿根廷稳定', 'IPLC 01 专线'])
     assert.deepEqual(unitByName.get('🏠 HomeBroadband').proxies, ['家宽 01'])
     assert.deepEqual(unitByName.get('💰 LowRate').proxies, ['0.5x 低倍率'])
     assert.ok(!unitByName.get('🚀 Proxies').proxies.includes('♻️ Auto'))
+    assert.deepEqual(
+        unitByName.get('🚀 Proxies').proxies,
+        ['🚀 Select', '🇭🇰 HongKong', '🌐 Other', '🏠 HomeBroadband', '💰 LowRate', 'DIRECT'],
+        'Proxies lists Select, matching groups and DIRECT without expanding nodes'
+    )
+    assert.deepEqual(
+        unitByName.get('🛰️ Proxy').proxies,
+        unitByName.get('🚀 Proxies').proxies,
+        'Proxy mirrors Proxies candidates without referencing it'
+    )
+    assert.ok(!unitByName.get('🛰️ Proxy').proxies.includes('🚀 Proxies'), 'Proxy must not reference Proxies')
+    assert.deepEqual(
+        unitByName.get('🤖 AI').proxies,
+        ['🚀 Proxies', '🚀 Select', '🇭🇰 HongKong', '🌐 Other', '🏠 HomeBroadband', '💰 LowRate', 'DIRECT']
+    )
     for (const missing of ['🇹🇼 Taiwan', '🇯🇵 Japan', '🇸🇬 Singapore', '🇺🇸 United States', '🇰🇷 Korea']) {
         assert.ok(!unitByName.has(missing), `filter group ${missing} without matching nodes should be omitted`)
         assert.ok(!unitByName.get('🚀 Proxies').proxies.includes(missing), `reference to omitted ${missing} should be pruned`)
     }
     const unmatchedByName = new Map(applyRulePreset(['Mock-SS'], 'personal').proxyGroups.map(group => [group.name, group]))
+    assert.deepEqual(unmatchedByName.get('🚀 Select').proxies, ['Mock-SS'], 'Select expands every node')
     assert.deepEqual(unmatchedByName.get('🌐 Other').proxies, ['Mock-SS'], 'Other keeps nodes that match no regional group')
-    assert.deepEqual(unmatchedByName.get('🚀 Proxies').proxies, ['🌐 Other', 'DIRECT', 'Mock-SS'])
+    assert.deepEqual(unmatchedByName.get('🚀 Proxies').proxies, ['🚀 Select', '🌐 Other', 'DIRECT'])
     for (const missing of ['🇭🇰 HongKong', '🏠 HomeBroadband', '💰 LowRate']) {
         assert.ok(!unmatchedByName.has(missing), `filter group ${missing} without matches should be omitted, not filled with all nodes`)
     }
@@ -200,6 +217,8 @@ async function main() {
         const personalPreset = presetList.find(preset => preset.id === 'personal')
         assert.ok(personalPreset, 'bundled personal preset should be listed')
         assert.equal(personalPreset.hasRuleProviders, true)
+        assert.equal(personalPreset.groupCount, 22, 'bundled personal preset should expose 22 groups')
+        assert.equal(personalPreset.ruleCount, 38, 'bundled personal preset should expose 38 rules')
 
         const exampleFile = JSON.parse(fs.readFileSync('rules.example.json', 'utf8'))
         assert.ok(exampleFile.presets['my-rules'].groups.length > 0, 'rules.example.json should stay valid')
@@ -285,23 +304,49 @@ async function main() {
         assert.equal(personalConfig['rule-providers'].cn.behavior, 'classical')
         assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
         const personalGroupNames = personalConfig['proxy-groups'].map(group => group.name)
-        for (const omitted of ['♻️ Auto', '🇭🇰 HongKong', '🏠 HomeBroadband', '💰 LowRate']) {
+        for (const omitted of ['♻️ Auto', '🇭🇰 HongKong', '🏠 HomeBroadband', '💰 LowRate', '🇹🇼 Taiwan', '🇯🇵 Japan']) {
             assert.ok(
                 !personalGroupNames.includes(omitted),
                 `Mock-* nodes match no regional filter, so ${omitted} should be omitted`
             )
         }
+        const selectGroup = personalConfig['proxy-groups'].find(group => group.name === '🚀 Select')
+        assert.equal(selectGroup.type, 'select')
+        assert.deepEqual(selectGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'], 'Select expands every node')
         const aiGroup = personalConfig['proxy-groups'].find(group => group.name === '🤖 AI')
-        assert.ok(aiGroup.proxies.includes('Mock-SS'), 'includeAll selects should list nodes')
+        assert.deepEqual(
+            aiGroup.proxies,
+            ['🚀 Proxies', '🚀 Select', '🌐 Other', 'DIRECT'],
+            'business groups only list candidate groups, never nodes'
+        )
+        assert.ok(aiGroup.proxies.includes('🚀 Select'), 'business groups should offer the Select group')
         assert.ok(!aiGroup.proxies.includes('♻️ Auto'), 'business groups should not offer the removed Auto group')
         assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,🚀 Proxies')
         const otherGroup = personalConfig['proxy-groups'].find(group => group.name === '🌐 Other')
         assert.equal(otherGroup.type, 'url-test')
         assert.deepEqual(otherGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
+        for (const group of personalConfig['proxy-groups']) {
+            if (group.type !== 'url-test') {
+                assert.equal(group.url, undefined, `${group.name} is a select group and must not set url`)
+                assert.equal(group.tolerance, undefined, `${group.name} is a select group and must not set tolerance`)
+                continue
+            }
+            assert.equal(group.url, 'http://www.gstatic.com/generate_204', `${group.name} health-check url`)
+            assert.equal(group.interval, 300, `${group.name} health-check interval`)
+            assert.equal(group.tolerance, 150, `${group.name} health-check tolerance`)
+        }
         const proxiesGroup = personalConfig['proxy-groups'].find(group => group.name === '🚀 Proxies')
         assert.equal(proxiesGroup.type, 'select')
-        assert.equal(proxiesGroup.proxies[0], '🌐 Other', 'only Other and DIRECT survive when no regional node matches')
-        assert.ok(proxiesGroup.proxies.includes('Mock-SS'), 'Proxies should keep listing the real nodes')
+        assert.equal(proxiesGroup.proxies[0], '🚀 Select', 'Proxies starts with the Select group')
+        assert.deepEqual(
+            proxiesGroup.proxies,
+            ['🚀 Select', '🌐 Other', 'DIRECT'],
+            'Select and Other survive when no regional node matches'
+        )
+        assert.ok(!proxiesGroup.proxies.includes('Mock-SS'), 'Proxies lists groups only, never nodes')
+        const proxyGroup = personalConfig['proxy-groups'].find(group => group.name === '🛰️ Proxy')
+        assert.deepEqual(proxyGroup.proxies, ['🚀 Select', '🌐 Other', 'DIRECT'])
+        assert.ok(!proxyGroup.proxies.includes('🚀 Proxies'), 'Proxy must not reference Proxies')
         const nonstandardGroup = personalConfig['proxy-groups'].find(group => group.name === '🔌 NonstandardPort')
         assert.equal(nonstandardGroup.type, 'select')
         assert.deepEqual(nonstandardGroup.proxies, ['DIRECT', '🚀 Proxies'])
@@ -318,7 +363,7 @@ async function main() {
         }
         const gameGroup = personalConfig['proxy-groups'].find(group => group.name === '🎮 Game')
         assert.equal(gameGroup.proxies[0], 'DIRECT', 'Game defaults to DIRECT')
-        assert.ok(gameGroup.proxies.includes('🚀 Proxies'))
+        assert.deepEqual(gameGroup.proxies, ['DIRECT', '🚀 Proxies', '🚀 Select', '🌐 Other'])
         assert.ok(
             personalGroupNames.every(name => /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u.test(name)),
             'every personal group should start with an emoji or flag'

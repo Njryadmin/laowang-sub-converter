@@ -195,7 +195,10 @@ export const rulePresets = {
 //                 translated to the JS `i` flag. A filter group that matches
 //                 nothing is omitted together with every reference to it, so
 //                 clients never receive an empty group or a dangling name.
-// url-test / fallback / load-balance groups without a filter receive every node name.
+// url-test / fallback / load-balance groups without a filter receive every node name,
+// and any group with includeAll: true (e.g. a "🚀 Select" group holding every node)
+// receives every node name as well. A select group without includeAll keeps only the
+// explicit proxies candidates it lists (business groups never expand node names).
 //
 // Rules, rule providers and group references are validated when a file loads:
 // entries that reference unknown groups, policies or rule-providers are dropped

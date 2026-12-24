@@ -16,7 +16,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const outputFile = path.join(__dirname, '../server/presets/personal.json')
 const REPO = 'Njryadmin/personal-rules'
 const BRANCH = 'main'
-const HEALTH_URL = 'http://1.1.1.1/generate_204'
+const HEALTH_URL = 'http://www.gstatic.com/generate_204'
+const HEALTH_INTERVAL = 300
+const HEALTH_TOLERANCE = 150
 
 // Node-level exclusion, kept in sync with proxy-providers.Subscribe.filter in
 // personal-rules scripts/sync.ps1: airport info pseudo-nodes such as
@@ -32,6 +34,7 @@ if (!sourceRoot) {
 // Emoji prefix for every policy group; regional groups use their flag.
 const GROUP_EMOJI = {
     Proxies: '🚀',
+    Select: '🚀',
     Proxy: '🛰️',
     AI: '🤖',
     Telegram: '📲',
@@ -63,15 +66,16 @@ const policyFile = path.join(sourceRoot, 'config', 'policy.json')
 const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'))
 
 const groups = Object.entries(policy.groups || {}).map(([name, group]) => {
-    const item = { name: displayName(name), type: group.type || 'select' }
+    const type = group.type || 'select'
+    const item = { name: displayName(name), type }
     if (group.includeAll) item.includeAll = true
-    if (group.type === 'url-test') {
-        if (group.filter) item.filter = group.filter
+    if (group.filter) item.filter = group.filter
+    const proxies = Array.isArray(group.proxies) ? group.proxies.map(displayName) : []
+    if (proxies.length) item.proxies = proxies
+    if (type !== 'select') {
         item.url = HEALTH_URL
-        item.interval = 300
-        item.tolerance = 50
-    } else {
-        item.proxies = Array.isArray(group.proxies) ? group.proxies.map(displayName) : []
+        item.interval = HEALTH_INTERVAL
+        item.tolerance = HEALTH_TOLERANCE
     }
     return item
 })
@@ -108,7 +112,7 @@ for (const rule of policy.rules || []) {
 const presets = {
     personal: {
         name: '个人规则（全量规则集）',
-        description: 'Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端；nodeFilter 会先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）。',
+        description: 'Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端；nodeFilter 会先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）。🚀 Select 收纳全部节点，Proxies / Proxy / 各业务组均以它为候选；所有 url-test 组统一 http://www.gstatic.com/generate_204（interval 300、tolerance 150）。',
         nodeFilter: NODE_FILTER,
         groups,
         ruleProviders,
