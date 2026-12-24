@@ -40,6 +40,7 @@ function convertToClash(nodes, options, target) {
     const names = proxies.map(proxy => proxy.name)
     const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
     const config = {
+        dns: clashDnsConfig(target),
         proxies,
         'proxy-groups': proxyGroups
     }
@@ -59,6 +60,37 @@ function convertToClash(nodes, options, target) {
             sortKeys: false
         })
     ].join('\n')
+}
+
+// Global DNS policy for YAML (Clash family) targets, mirroring the Shadowrocket
+// [General] DNS settings: mainland DoH resolvers answer lookups and decide CN
+// vs. foreign results, Cloudflare / Google DoH is the fallback, node hostnames
+// resolve through 223.5.5.5 / 119.29.29.29, and IPv6 is off. mihomo-family
+// targets also enable `respect-rules`, so DNS connections follow the routing
+// rules (mainland resolvers go DIRECT, foreign fallback goes through the
+// proxy); classic Clash and Stash keep the conservative subset.
+const CLASH_DNS_FAKE_IP_FILTER = ['*.lan', '*.local', 'localhost.ptlogin2.qq.com']
+const CLASH_DNS_DEFAULT_NAMESERVER = ['223.5.5.5', '119.29.29.29']
+const CLASH_DNS_NAMESERVER = ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']
+const CLASH_DNS_FALLBACK = ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query']
+const CLASH_DNS_FALLBACK_FILTER = { geoip: true, 'geoip-code': 'CN', ipcidr: ['240.0.0.0/4'] }
+const CLASH_MIHOMO_TARGETS = new Set(['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'])
+
+function clashDnsConfig(target) {
+    const dns = {
+        enable: true,
+        ipv6: false
+    }
+    if (CLASH_MIHOMO_TARGETS.has(target)) dns['respect-rules'] = true
+    dns['enhanced-mode'] = 'fake-ip'
+    dns['fake-ip-range'] = '198.18.0.1/16'
+    dns['fake-ip-filter'] = [...CLASH_DNS_FAKE_IP_FILTER]
+    dns['default-nameserver'] = [...CLASH_DNS_DEFAULT_NAMESERVER]
+    if (target !== 'clash') dns['proxy-server-nameserver'] = [...CLASH_DNS_DEFAULT_NAMESERVER]
+    dns.nameserver = [...CLASH_DNS_NAMESERVER]
+    dns.fallback = [...CLASH_DNS_FALLBACK]
+    dns['fallback-filter'] = { ...CLASH_DNS_FALLBACK_FILTER, ipcidr: [...CLASH_DNS_FALLBACK_FILTER.ipcidr] }
+    return dns
 }
 
 function toClashProxy(node, options, target) {

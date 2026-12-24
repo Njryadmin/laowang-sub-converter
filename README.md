@@ -285,6 +285,15 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标（`shadowrocket` 会把 `RULE-SET` 换成规则集 URL 并改写 `NETWORK` → `PROTOCOL`）；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
 
+### Clash / Mihomo DNS 配置
+
+所有 YAML 目标都会输出 `dns:` 段（与 Shadowrocket `[General]` 的 DNS 策略一致）：`enable: true`、`ipv6: false`、`enhanced-mode: fake-ip`（`fake-ip-range: 198.18.0.1/16`，过滤 `*.lan` / `*.local` / `localhost.ptlogin2.qq.com`）、`default-nameserver: 223.5.5.5 / 119.29.29.29`、`nameserver: https://223.5.5.5/dns-query / https://1.12.12.12/dns-query`、`fallback: https://1.1.1.1/dns-query / https://8.8.8.8/dns-query`、`fallback-filter: geoip: true, geoip-code: CN, ipcidr: 240.0.0.0/4`。
+
+- `clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash` 额外输出 `proxy-server-nameserver: 223.5.5.5 / 119.29.29.29`（仅解析节点域名）和 `respect-rules: true`（DNS 连接遵守路由规则：国内 DoH 经 `GEOIP,CN` 直连、国外 `fallback` 经代理组查询）。
+- `stash` 同样输出 `proxy-server-nameserver`，但不带 mihomo 专有的 `respect-rules`。
+- 旧版 `clash` 只保留公共字段（不含 `proxy-server-nameserver` / `respect-rules`）。
+- 生成的 YAML 已用 mihomo 内核 `-t` 校验通过（含 `personal` 模板）。
+
 ### Shadowrocket CONF 输出
 
 `shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）。写法依据公开的 Shadowrocket 配置样本与字段说明生成：

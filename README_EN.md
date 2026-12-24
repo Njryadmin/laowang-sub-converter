@@ -285,6 +285,15 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 It relies on `RULE-SET`, `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and three `DST-PORT` non-standard-port rules (`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`), and targets mihomo-family clients (`clashmeta`, `mihomo`, `clashverge`, `clashnyanpasu`, `flclash`); the `shadowrocket` target swaps `RULE-SET` for the ruleset URLs and rewrites `NETWORK` to `PROTOCOL`; legacy `clash` and `stash` targets are untested — use `basic`–`streaming` or an inline custom preset there.
 
+### Clash / Mihomo DNS config
+
+Every YAML target now emits a `dns:` block (mirroring the DNS policy in Shadowrocket's `[General]`): `enable: true`, `ipv6: false`, `enhanced-mode: fake-ip` (`fake-ip-range: 198.18.0.1/16`, filtering `*.lan` / `*.local` / `localhost.ptlogin2.qq.com`), `default-nameserver: 223.5.5.5 / 119.29.29.29`, `nameserver: https://223.5.5.5/dns-query / https://1.12.12.12/dns-query`, `fallback: https://1.1.1.1/dns-query / https://8.8.8.8/dns-query`, `fallback-filter: geoip: true, geoip-code: CN, ipcidr: 240.0.0.0/4`.
+
+- `clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash` additionally emit `proxy-server-nameserver: 223.5.5.5 / 119.29.29.29` (node hostnames only) and `respect-rules: true` (DNS connections follow the routing rules: mainland DoH goes DIRECT via `GEOIP,CN`, the foreign `fallback` is resolved through the proxy group).
+- `stash` also gets `proxy-server-nameserver`, but not the mihomo-only `respect-rules`.
+- Legacy `clash` keeps only the common fields (no `proxy-server-nameserver`, no `respect-rules`).
+- Generated YAML is validated with the mihomo `-t` config test, including the `personal` preset.
+
 ### Shadowrocket CONF output
 
 The `shadowrocket` target emits Base64 share links by default; as soon as `rulePreset` is set (any preset picked in the UI), it switches to a Surge-compatible `.conf` profile with `[General]`, `[Proxy]` (node lines), `[Proxy Group]` (policy group lines) and `[Rule]` (rule lines). The syntax follows publicly documented Shadowrocket config samples and field notes:

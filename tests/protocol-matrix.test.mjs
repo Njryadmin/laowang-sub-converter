@@ -74,6 +74,28 @@ for (const target of TARGET_DEFINITIONS) {
         assert.ok(Array.isArray(config.proxies) && config.proxies.length, `${target.id} proxies missing`)
         assertUnique(config.proxies.map(proxy => proxy.name), `${target.id} proxy names`)
         assert.ok(config.proxies.every(proxy => target.nodeTypes.includes(normalizeOutputType(proxy.type))))
+
+        const dns = config.dns
+        assert.ok(dns && dns.enable === true, `${target.id} dns should be enabled`)
+        assert.equal(dns.ipv6, false, `${target.id} dns should disable IPv6`)
+        assert.equal(dns['enhanced-mode'], 'fake-ip', `${target.id} dns should use fake-ip`)
+        assert.equal(dns['fake-ip-range'], '198.18.0.1/16', `${target.id} dns fake-ip range`)
+        assert.deepEqual(dns['fake-ip-filter'], ['*.lan', '*.local', 'localhost.ptlogin2.qq.com'])
+        assert.deepEqual(dns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
+        assert.deepEqual(dns.nameserver, ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query'])
+        assert.deepEqual(dns.fallback, ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'])
+        assert.deepEqual(dns['fallback-filter'], { geoip: true, 'geoip-code': 'CN', ipcidr: ['240.0.0.0/4'] })
+        if (target.id === 'clash') {
+            assert.equal(dns['proxy-server-nameserver'], undefined, 'classic Clash has no proxy-server-nameserver')
+            assert.equal(dns['respect-rules'], undefined, 'classic Clash has no respect-rules')
+        } else {
+            assert.deepEqual(dns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
+        }
+        if (['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'].includes(target.id)) {
+            assert.equal(dns['respect-rules'], true, `${target.id} dns should follow routing rules`)
+        } else {
+            assert.equal(dns['respect-rules'], undefined, `${target.id} dns should not use respect-rules`)
+        }
     }
 
     if (target.format === 'json') {
