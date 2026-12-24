@@ -2,12 +2,13 @@
 
 一个面向自托管场景的代理订阅转换、合并、检测与分发平台。项目提供 Vue 控制台、Node.js API、持久化短链接以及适用于 `linux/amd64`、`linux/arm64` 的生产 Docker 镜像。
 
-[![Docker Build and Publish](https://github.com/tony-wang1990/laowang-sub-converter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/tony-wang1990/laowang-sub-converter/actions/workflows/docker-publish.yml)
-[![GitHub Container Registry](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/tony-wang1990/laowang-sub-converter/pkgs/container/laowang-sub-converter)
+[![Docker Build and Publish](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml)
+[![GitHub Container Registry](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/Njryadmin/laowang-sub-converter/pkgs/container/laowang-sub-converter)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.19-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> 🌐 **在线演示：[https://sub.199060.xyz](https://sub.199060.xyz)** — 无需部署，直接粘贴订阅链接试用转换、合并、节点检测和短链接。
+> 🍴 **本仓库是 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter) 的 fork**，在上游全部功能基础上新增「个人规则模板」与自定义规则模板挂载，详见[本 fork 新增](#本-fork-新增)与[自定义分流规则模板](#自定义分流规则模板)。
+> 🌐 **上游在线演示：[https://sub.199060.xyz](https://sub.199060.xyz)** — 原项目演示站，本 fork 未单独部署在线演示。
 > [English](README_EN.md)
 
 ## 演示
@@ -41,7 +42,7 @@
 
 ## 核心功能
 
-支持 12 种输入协议、21 个目标客户端、5 档规则模板；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 ADMIN_TOKEN 鉴权、非 root 只读容器。
+支持 12 种输入协议、21 个目标客户端、6 档内置规则模板并支持挂载自定义模板；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 ADMIN_TOKEN 鉴权、非 root 只读容器。
 
 - **订阅转换**：输入订阅地址，生成 YAML、JSON、CONF 或分享链接。
 - **订阅合并**：批量拉取最多 20 个订阅，支持精确去重、排序、关键词过滤、重命名和地区标识。
@@ -50,8 +51,19 @@
 - **双线节点拨测**：服务端并行拉取凤凰城（北美）与苏黎世（欧洲）两台拨测接口的实时延迟数据，前端经同源 `/api/nodeprobe` 调用，避免浏览器直接请求 HTTP 接口触发混合内容拦截；拨测目标由两台接口的白名单固定，不接受用户指定目标。
 - **短链接管理**：为长订阅地址生成固定短码，支持访问次数统计、列表管理和删除。
 - **二维码导入**：转换结果可生成订阅二维码；分享链接格式可按节点生成二维码。
-- **规则模板**：为 YAML 客户端提供基础、标准、开发、游戏和流媒体规则模板。
+- **规则模板**：为 YAML 客户端提供基础、标准、开发、游戏、流媒体规则模板，以及 `personal` 个人规则全量规则集模板；支持 `rules.json` 挂载自定义模板，详见[自定义分流规则模板](#自定义分流规则模板)。
 - **生产部署**：提供非 root 容器、只读文件系统、健康检查、持久化数据目录和多架构镜像。
+
+## 本 fork 新增
+
+相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加了自定义分流规则模板能力：
+
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（Manual / Final / Proxy / AI / Telegram / Streaming / Social / Game / Payment / Google / Microsoft / Apple，以及香港、台湾、日本、新加坡、美国、韩国 6 个地区 url-test 过滤组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、35 条规则）。
+- **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 是可直接改用的示例。
+- **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀），模板可声明 `ruleProviders` 输出为 `rule-providers`。
+- **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉改为从 `/api/rules/presets` 加载，自定义模板显示自身名称。
+- **模板再生成脚本**：`node scripts/build-personal-preset.mjs ../personal-rules` 可在 personal-rules 更新后重新生成 `server/presets/personal.json`。
+- **独立 GHCR 镜像**：推送 `main` 由 GitHub Actions 构建 `ghcr.io/njryadmin/laowang-sub-converter:latest`（linux/amd64 + linux/arm64）。
 
 ## 协议与客户端
 
@@ -93,7 +105,7 @@
 ### 一键安装
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash
 ```
 
 脚本会自动安装或使用 Docker，拉取生产镜像，创建持久化目录并等待健康检查。
@@ -102,7 +114,7 @@ curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converte
 
 | 项目 | 默认值 |
 | --- | --- |
-| 镜像 | `ghcr.io/tony-wang1990/laowang-sub-converter:latest` |
+| 镜像 | `ghcr.io/Njryadmin/laowang-sub-converter:latest` |
 | 安装目录 | `/opt/laowang-sub-converter` |
 | 数据目录 | `/opt/laowang-sub-converter/data` |
 | 宿主机端口 | `3000` |
@@ -131,7 +143,7 @@ curl http://127.0.0.1:3000/healthz
 例如使用宿主机 `8080`：
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PORT=8080 bash
 ```
 
@@ -140,7 +152,7 @@ curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converte
 ### 更新
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s update
 ```
 
@@ -158,15 +170,15 @@ curl http://127.0.0.1:3000/healthz
 
 ```bash
 # 查看状态
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s status
 
 # 实时日志
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s logs
 
 # 删除容器，保留短链接数据
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s uninstall
 ```
 
@@ -182,7 +194,7 @@ curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converte
 ```yaml
 services:
   laowang-sub-converter:
-    image: ghcr.io/tony-wang1990/laowang-sub-converter:latest
+    image: ghcr.io/Njryadmin/laowang-sub-converter:latest
     container_name: laowang-sub-converter
     environment:
       NODE_ENV: production
@@ -232,7 +244,7 @@ docker run -d \
   --tmpfs /tmp \
   --security-opt no-new-privileges:true \
   --restart unless-stopped \
-  ghcr.io/tony-wang1990/laowang-sub-converter:latest
+  ghcr.io/Njryadmin/laowang-sub-converter:latest
 ```
 
 ## HTTPS 与反向代理
@@ -255,7 +267,7 @@ docker run -d \
 使用域名时设置 `PUBLIC_BASE_URL`，确保生成的短链接使用正确 HTTPS 地址：
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PUBLIC_BASE_URL=https://sub.example.com bash
 ```
 
@@ -290,7 +302,7 @@ docker compose up -d --force-recreate
 默认禁止私有地址可降低公开部署时的 SSRF 风险。仅在可信内网、自用部署且确实需要拉取内网订阅时启用：
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env ALLOW_PRIVATE_SUBSCRIPTION_URLS=1 bash
 ```
 
@@ -300,6 +312,12 @@ curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converte
 
 ```text
 /app/data/shortlinks.json
+```
+
+自定义规则模板（可选，见[自定义分流规则模板](#自定义分流规则模板)）放在同一数据目录：
+
+```text
+/app/data/rules.json
 ```
 
 一键脚本部署时对应宿主机文件：
@@ -572,9 +590,9 @@ npm run audit
 推送到 `main` 后，GitHub Actions 会运行测试、构建和审计，并发布：
 
 ```text
-ghcr.io/tony-wang1990/laowang-sub-converter:latest
-ghcr.io/tony-wang1990/laowang-sub-converter:main
-ghcr.io/tony-wang1990/laowang-sub-converter:sha-xxxxxxx
+ghcr.io/Njryadmin/laowang-sub-converter:latest
+ghcr.io/Njryadmin/laowang-sub-converter:main
+ghcr.io/Njryadmin/laowang-sub-converter:sha-xxxxxxx
 ```
 
 ## 常见问题

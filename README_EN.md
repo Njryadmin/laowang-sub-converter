@@ -2,12 +2,13 @@
 
 A self-hosted subscription conversion, merging, health-check and distribution platform for proxy clients. It ships a Vue console, a Node.js API, persistent short links and production Docker images for `linux/amd64` and `linux/arm64`.
 
-[![Docker Build and Publish](https://github.com/tony-wang1990/laowang-sub-converter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/tony-wang1990/laowang-sub-converter/actions/workflows/docker-publish.yml)
-[![GitHub Container Registry](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/tony-wang1990/laowang-sub-converter/pkgs/container/laowang-sub-converter)
+[![Docker Build and Publish](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Njryadmin/laowang-sub-converter/actions/workflows/docker-publish.yml)
+[![GitHub Container Registry](https://img.shields.io/badge/GHCR-latest-2496ED?logo=docker&logoColor=white)](https://github.com/Njryadmin/laowang-sub-converter/pkgs/container/laowang-sub-converter)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.19-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> 🌐 **Live demo: [https://sub.199060.xyz](https://sub.199060.xyz)** — try conversion, merging, node checks and short links with no install.
+> 🍴 **This repository is a fork of [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)**. It keeps every upstream feature and adds a personal rule preset plus mountable custom rule presets — see [What this fork adds](#what-this-fork-adds) and [Custom rule presets](#custom-rule-presets).
+> 🌐 **Upstream live demo: [https://sub.199060.xyz](https://sub.199060.xyz)** — the original project's demo; this fork does not host its own demo.
 
 ## Demo
 
@@ -42,7 +43,7 @@ A self-hosted subscription conversion, merging, health-check and distribution pl
 
 ## Features
 
-12 input protocols, 21 target clients, 5 rule presets — conversion, merging, node checks and short links in one service, with SSRF protection, global rate limiting, optional ADMIN_TOKEN auth and a non-root read-only container.
+12 input protocols, 21 target clients, 6 built-in rule presets plus mountable custom presets — conversion, merging, node checks and short links in one service, with SSRF protection, global rate limiting, optional ADMIN_TOKEN auth and a non-root read-only container.
 
 - **Subscription conversion**: paste a subscription URL and get YAML, JSON, CONF or share links.
 - **Subscription merging**: pull up to 20 subscriptions in one batch, with exact dedupe, sorting, keyword filtering, renaming and region flags.
@@ -51,8 +52,19 @@ A self-hosted subscription conversion, merging, health-check and distribution pl
 - **Dual-region node probe**: the server fetches live latency from two probe endpoints in parallel — Phoenix (North America) and Zurich (Europe) — and the frontend calls the same-origin `/api/nodeprobe`, so browsers never hit the HTTP probe endpoints directly and no mixed-content warning is triggered. Probe targets are fixed by the two endpoints' allowlists; user-supplied targets are not accepted.
 - **Short links**: turn long subscription URLs into fixed short codes, with click counts, listing and deletion.
 - **QR code import**: conversion results can be rendered as a subscription QR code; supported share-link formats can also generate QR codes.
-- **Rule presets**: basic, standard, developer, gaming and streaming rule templates for YAML clients.
+- **Rule presets**: basic, standard, developer, gaming and streaming rule templates for YAML clients, plus the `personal` preset with the full personal rule set; custom presets can be mounted through `rules.json` (see [Custom rule presets](#custom-rule-presets)).
 - **Production deployment**: non-root container, read-only filesystem, health check, persistent data directory and multi-arch images.
+
+## What this fork adds
+
+Compared with upstream [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter), this fork adds custom rule preset support:
+
+- **Personal rule preset `personal`**: generated from [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) (`config/policy.json` and `dist/mihomo/profile.yaml`), reproducing its groups and rule order (Manual / Final / Proxy / AI / Telegram / Streaming / Social / Game / Payment / Google / Microsoft / Apple plus six regional url-test filter groups for Hong Kong, Taiwan, Japan, Singapore, United States and Korea). It emits `rule-providers` + `RULE-SET` with the full rule lists from both the raw and jsDelivr sources (32 rule providers, 35 rules).
+- **Custom preset mounting**: drop a JSON preset file at `${DATA_DIR}/rules.json` (or the path in `RULES_FILE`) to add or override presets; changes apply on the next request with no image rebuild. `rules.example.json` in the repo root is a ready-to-edit example.
+- **Extended group support**: groups accept `includeAll` (append every node) and `filter` (regex on node names, with the `(?i)` prefix supported); presets may declare `ruleProviders` to emit `rule-providers`.
+- **Dynamic preset dropdowns**: the “分流规则模板” selectors on the converter and merge pages load from `/api/rules/presets`, and custom presets show their own names.
+- **Regeneration script**: `node scripts/build-personal-preset.mjs ../personal-rules` regenerates `server/presets/personal.json` after personal-rules changes.
+- **Dedicated GHCR image**: pushing `main` builds `ghcr.io/njryadmin/laowang-sub-converter:latest` (linux/amd64 + linux/arm64) via GitHub Actions.
 
 ## Protocols and Clients
 
@@ -94,7 +106,7 @@ This project **does not support Vercel one-click deploy** and ships no `vercel.j
 ### One-click install
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" | sudo bash
 ```
 
 The script installs or reuses Docker, pulls the production image, creates the persistent data directory and waits for the health check.
@@ -103,7 +115,7 @@ Defaults:
 
 | Item | Value |
 | --- | --- |
-| Image | `ghcr.io/tony-wang1990/laowang-sub-converter:latest` |
+| Image | `ghcr.io/Njryadmin/laowang-sub-converter:latest` |
 | Install dir | `/opt/laowang-sub-converter` |
 | Data dir | `/opt/laowang-sub-converter/data` |
 | Host port | `3000` |
@@ -130,7 +142,7 @@ Expected response:
 ### Update
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s update
 ```
 
@@ -149,7 +161,7 @@ curl http://127.0.0.1:3000/healthz
 To use host port `8080`, for example:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PORT=8080 bash
 ```
 
@@ -159,15 +171,15 @@ Open the corresponding port in the cloud security group and the host firewall as
 
 ```bash
 # Check status
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s status
 
 # Live logs
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s logs
 
 # Remove the container, keep short link data
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo bash -s uninstall
 ```
 
@@ -181,7 +193,7 @@ Two ways to use it:
 ```yaml
 services:
   laowang-sub-converter:
-    image: ghcr.io/tony-wang1990/laowang-sub-converter:latest
+    image: ghcr.io/Njryadmin/laowang-sub-converter:latest
     container_name: laowang-sub-converter
     environment:
       NODE_ENV: production
@@ -218,7 +230,7 @@ Using the repository's own `docker-compose.yml` stores data in the Docker named 
 Put Nginx Proxy Manager, Caddy or Nginx in front of the service for a domain name and HTTPS. When using a domain, set `PUBLIC_BASE_URL` so generated short links use the correct HTTPS address:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/tony-wang1990/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
+curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/main/scripts/deploy.sh?$(date +%s)" |
   sudo env PUBLIC_BASE_URL=https://sub.example.com bash
 ```
 
@@ -244,6 +256,12 @@ Short links are stored in:
 
 ```text
 /app/data/shortlinks.json
+```
+
+Custom rule presets (optional, see [Custom rule presets](#custom-rule-presets)) live in the same data directory:
+
+```text
+/app/data/rules.json
 ```
 
 With the one-click script, the host path is:
@@ -514,9 +532,9 @@ Automated tests cover:
 Pushes to `main` run tests, build and audit in GitHub Actions and publish:
 
 ```text
-ghcr.io/tony-wang1990/laowang-sub-converter:latest
-ghcr.io/tony-wang1990/laowang-sub-converter:main
-ghcr.io/tony-wang1990/laowang-sub-converter:sha-xxxxxxx
+ghcr.io/Njryadmin/laowang-sub-converter:latest
+ghcr.io/Njryadmin/laowang-sub-converter:main
+ghcr.io/Njryadmin/laowang-sub-converter:sha-xxxxxxx
 ```
 
 ## FAQ
