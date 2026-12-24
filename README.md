@@ -56,7 +56,7 @@
 
 相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加自定义分流规则模板能力：
 
-- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成 **22 个策略组 · 32 个 rule-provider · 38 条规则**（内容在 `server/presets/personal.json`，`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源，末段含 3 条 `DST-PORT` 非标端口规则）。
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成 **22 个策略组 · 36 个 rule-provider · 38 条规则**（内容在 `server/presets/personal.json`，`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源，其中 `fakeip-filter` / `trackers` 两套 4 个是 DNS 专用规则集、供 `dns.fake-ip-filter` 引用，末段含 3 条 `DST-PORT` 非标端口规则）。
   - 🚀 `Select`（`includeAll`）收纳全部订阅节点供单独选择；🚀 `Proxies` 是 `MATCH` 最终出口，首项 `Select`；🛰️ `Proxy` 候选与 `Proxies` 相同但不引用它（避免回环）。
   - 9 个业务组 🤖 `AI` / 📲 `Telegram` / 🎥 `Streaming` / 💬 `Social` / 🎮 `Game` / 💳 `Payment` / 🔍 `Google` / 🪟 `Microsoft` / 🍎 `Apple` 只列候选组、不展开节点：`Proxies` → `Select` → 6 个地区组 → 3 个补充组（🤖 `AI` 末位带 `DIRECT`，🎮 `Game` / 🪟 `Microsoft` / 🍎 `Apple` 首项为 `DIRECT`）。
   - 6 个地区 url-test 组 🇭🇰 `HongKong` / 🇹🇼 `Taiwan` / 🇯🇵 `Japan` / 🇸🇬 `Singapore` / 🇺🇸 `United States` / 🇰🇷 `Korea` + 3 个补充 url-test 组 🌐 `Other` / 🏠 `HomeBroadband` / 💰 `LowRate`；健康检查统一 `http://www.gstatic.com/generate_204`、`interval: 300`、`tolerance: 150`。🔌 `NonstandardPort` 默认 `DIRECT`，可切到 `Proxies`。
@@ -285,14 +285,20 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标（`shadowrocket` 会把 `RULE-SET` 换成规则集 URL 并改写 `NETWORK` → `PROTOCOL`）；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
 
-### Clash / Mihomo DNS 配置
+### Clash / Mihomo DNS 与 sniffer 配置
 
-所有 YAML 目标都会输出 `dns:` 段（与 Shadowrocket `[General]` 的 DNS 策略一致）：`enable: true`、`ipv6: false`、`enhanced-mode: fake-ip`（`fake-ip-range: 198.18.0.1/16`，过滤 `*.lan` / `*.local` / `localhost.ptlogin2.qq.com`）、`default-nameserver: 223.5.5.5 / 119.29.29.29`、`nameserver: https://223.5.5.5/dns-query / https://1.12.12.12/dns-query`、`fallback: https://1.1.1.1/dns-query / https://8.8.8.8/dns-query`、`fallback-filter: geoip: true, geoip-code: CN, ipcidr: 240.0.0.0/4`。
+`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash` 这 5 个 mihomo 系目标按「先分流、再解析」的流水线输出 `sniffer:` + `dns:`（思路参考社区教程《手把手带你搞懂 Clash Meta 的 DNS 分流》，域名与规则集清单对齐上游 `personal-rules` 的 `dist/mihomo/profile.yaml`）：
 
-- `clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash` 额外输出 `proxy-server-nameserver: 223.5.5.5 / 119.29.29.29`（仅解析节点域名）和 `respect-rules: true`（DNS 连接遵守路由规则：国内 DoH 经 `GEOIP,CN` 直连、国外 `fallback` 经代理组查询）。
-- `stash` 同样输出 `proxy-server-nameserver`，但不带 mihomo 专有的 `respect-rules`。
-- 旧版 `clash` 只保留公共字段（不含 `proxy-server-nameserver` / `respect-rules`）。
-- 生成的 YAML 已用 mihomo 内核 `-t` 校验通过（含 `personal` 模板）。
+- `sniffer`：`enable: true`、`force-dns-mapping: true`、`parse-pure-ip: true`、`override-destination: true`，嗅探 `HTTP`（80 / `8080-8880`）、`TLS`（443 / 8443）、`QUIC`（443 / 8443）。fake-ip + TUN 下靠嗅探还原真实域名，模板里的域名规则集才会命中。
+- `fake-ip`：`enhanced-mode: fake-ip`、`fake-ip-range: 198.18.0.1/16`、`fake-ip-filter-mode: blacklist`。`personal` 模板的 `fake-ip-filter` 是 `rule-set:fakeip-filter`、`rule-set:trackers` 加 `+.lan` / `+.local` / `+.in-addr.arpa`（对应 `rule-providers` 里 4 个 DNS 专用规则集 `fakeip-filter` / `fakeip-filter-cdn` / `trackers` / `trackers-cdn`）；其余模板没有这两个规则集，退回静态列表 `*.lan` / `*.local` / `*.arpa` / `time.*.com` / `ntp.*.com` / `+.market.xiaomi.com` / `localhost.ptlogin2.qq.com` / `*.msftncsi.com` / `www.msftconnecttest.com`。
+- `nameserver-policy`（分流层，由模板真实规则推导）：把「按规则会直连或被拦」的域名交给国内 DNS `223.5.5.5 / 119.29.29.29 / https://doh.pub/dns-query / https://dns.alidns.com/dns-query`，固定有 `+.lan` / `+.local` / `+.in-addr.arpa` 三个键。
+  - 模板带 `rule-providers` 时（`personal`）：每条 `RULE-SET,<名称>,<DIRECT|REJECT>` 生成 `rule-set:<名称>` 键，实际得到 `private` / `ads` / `adult` / `networktest` / `cn` / `cnip` 及其 `-cdn` 变体共 12 个；走代理的规则集（`ai` 等）不进这张表。
+  - 内联模板（`basic`～`streaming`）：指向 `DIRECT` / `REJECT` 或「只解析成 `DIRECT` / `REJECT` 的组」（如 `standard` 的 `🎯 全球直连`）的 `DOMAIN` / `DOMAIN-SUFFIX` 规则转成 `+.域名` 键，`standard` 得到 `+.cn` / `+.baidu.com` / `+.bilibili.com` / `+.qq.com` / `+.taobao.com`，`basic` 只有本地三个键。
+- `nameserver`：`https://8.8.8.8/dns-query#RULES` / `https://1.1.1.1/dns-query#RULES`，其余域名（都是要走代理的）用 DoH 经代理解析；`#RULES` 表示 DNS 连接按路由规则出网，不依赖具体策略组名。`fallback: []` 且 `fallback-filter: geoip: false` 关闭旧的 fallback 判定；`prefer-h3: false`、`respect-rules: false`、`use-hosts: false`、`use-system-hosts: false`。
+- `direct-nameserver`：`223.5.5.5 / 119.29.29.29 / https://doh.pub/dns-query / https://dns.alidns.com/dns-query`，配合 `direct-nameserver-follow-policy: true` 给 fake-ip 下真正直连的连接补一次真实解析，并继续遵守 `nameserver-policy`。
+- `default-nameserver` / `proxy-server-nameserver`：`223.5.5.5 / 119.29.29.29`，只用来解析节点域名与 DoH 主机名（先解鸡生蛋）。`ipv6: false`，跟随 `personal-rules` 的 profile，没有采用教程里的 `ipv6: true`。
+- `stash` 与旧版 `clash` 不能解析 mihomo 专有字段，继续输出保守块：`fake-ip` + `nameserver: https://223.5.5.5/dns-query / https://1.12.12.12/dns-query` + `fallback: https://1.1.1.1/dns-query / https://8.8.8.8/dns-query` + `fallback-filter: geoip: true, geoip-code: CN, ipcidr: 240.0.0.0/4`；`stash` 带 `proxy-server-nameserver`，旧版 `clash` 不带，两者都不输出 `sniffer`。
+- 生成的 YAML 已用 mihomo 内核 `-t` 校验通过（含 `personal` 模板），并做过本机 mihomo 启动验证（日志有 `Sniffer is loaded and working` 与 `DNS server(UDP/TCP) listening at: [::]:1053`）；**尚未在真实客户端/真机上逐域名验证 DNS 分流结果**。`nameserver-policy` / `fake-ip-filter` 引用 classical 规则集时 mihomo 会提示 `X provider is Classical, only matching it contain domain rule`（只取其中的域名规则），属预期。
 
 ### Shadowrocket CONF 输出
 

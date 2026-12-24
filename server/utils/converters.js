@@ -39,8 +39,10 @@ function convertToClash(nodes, options, target) {
     if (!proxies.length) return ''
     const names = proxies.map(proxy => proxy.name)
     const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
+    const sniffer = clashSnifferConfig(target)
     const config = {
-        dns: clashDnsConfig(target),
+        ...(sniffer ? { sniffer } : {}),
+        dns: clashDnsConfig(target, rules, ruleProviders, proxyGroups),
         proxies,
         'proxy-groups': proxyGroups
     }
@@ -62,34 +64,184 @@ function convertToClash(nodes, options, target) {
     ].join('\n')
 }
 
-// Global DNS policy for YAML (Clash family) targets, mirroring the Shadowrocket
-// [General] DNS settings: mainland DoH resolvers answer lookups and decide CN
-// vs. foreign results, Cloudflare / Google DoH is the fallback, node hostnames
-// resolve through 223.5.5.5 / 119.29.29.29, and IPv6 is off. mihomo-family
-// targets also enable `respect-rules`, so DNS connections follow the routing
-// rules (mainland resolvers go DIRECT, foreign fallback goes through the
-// proxy); classic Clash and Stash keep the conservative subset.
+// DNS + sniffer for YAML (Clash family) targets.
+//
+// mihomo-family targets follow the DNS pipeline from the community guide
+// "Clash Meta DNS 分流" (linux.do/t/topic/2013293):
+//   nameserver-policy  → domains routed to DIRECT/REJECT by the preset's own
+//                        rule-sets (plus private/local domains) resolve through
+//                        domestic DNS only;
+//   nameserver         → everything else (i.e. proxied foreign domains) uses
+//                        DoH carried through the proxy via `#RULES`;
+//   fallback           → disabled; the policy layer already keeps poisoned
+//                        answers out of the pipeline;
+//   direct-nameserver  → re-resolves DIRECT connections (fake-ip has no real
+//                        address) and follows the policy layer;
+//   proxy-server-nameserver / default-nameserver → bootstrap the chicken-and-egg
+//                        lookups for node hostnames and DoH hostnames.
+// The sniffer restores domain names from TLS / HTTP / QUIC handshakes, which is
+// what keeps the preset's domain rule-sets effective under fake-ip and TUN.
+// Stash and classic Clash cannot parse the mihomo-only keys, so they keep the
+// conservative fake-ip + fallback-filter block.
+const CLASH_MIHOMO_TARGETS = new Set(['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'])
+const CLASH_LOCAL_DOMAINS = ['+.lan', '+.local', '+.in-addr.arpa']
+const CLASH_DOMESTIC_DNS = [
+    '223.5.5.5',
+    '119.29.29.29',
+    'https://doh.pub/dns-query',
+    'https://dns.alidns.com/dns-query'
+]
+const CLASH_BOOTSTRAP_DNS = ['223.5.5.5', '119.29.29.29']
+const CLASH_PROXY_DNS = ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES']
+// Used when the preset has no fakeip-filter / trackers rule-sets (built-in presets).
+const CLASH_STATIC_FAKE_IP_FILTER = [
+    '*.lan',
+    '*.local',
+    '*.arpa',
+    'time.*.com',
+    'ntp.*.com',
+    '+.market.xiaomi.com',
+    'localhost.ptlogin2.qq.com',
+    '*.msftncsi.com',
+    'www.msftconnecttest.com'
+]
+// fake-ip-filter rule-sets shipped by the personal preset (mirrors
+// personal-rules profile.yaml: fake-ip-filter: rule-set:fakeip-filter, ...).
+const CLASH_FAKE_IP_RULESETS = ['fakeip-filter', 'trackers']
+// Legacy (Stash / classic Clash) conservative DNS block.
 const CLASH_DNS_FAKE_IP_FILTER = ['*.lan', '*.local', 'localhost.ptlogin2.qq.com']
 const CLASH_DNS_DEFAULT_NAMESERVER = ['223.5.5.5', '119.29.29.29']
 const CLASH_DNS_NAMESERVER = ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']
 const CLASH_DNS_FALLBACK = ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query']
 const CLASH_DNS_FALLBACK_FILTER = { geoip: true, 'geoip-code': 'CN', ipcidr: ['240.0.0.0/4'] }
-const CLASH_MIHOMO_TARGETS = new Set(['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'])
 
-function clashDnsConfig(target) {
+function clashSnifferConfig(target) {
+    if (!CLASH_MIHOMO_TARGETS.has(target)) return null
+    return {
+        enable: true,
+        'force-dns-mapping': true,
+        'parse-pure-ip': true,
+        'override-destination': true,
+        sniff: {
+            HTTP: { ports: [80, '8080-8880'] },
+            TLS: { ports: [443, 8443] },
+            QUIC: { ports: [443, 8443] }
+        }
+    }
+}
+
+function clashFakeIpFilter(providers) {
+    if (providers && CLASH_FAKE_IP_RULESETS.every(name => providers[name])) {
+        return [...CLASH_FAKE_IP_RULESETS.map(name => `rule-set:${name}`), ...CLASH_LOCAL_DOMAINS]
+    }
+    return [...CLASH_STATIC_FAKE_IP_FILTER]
+}
+
+// Built-in presets route domestic traffic to a group (e.g. "🎯 全球直连" with
+// DIRECT, "🛑 广告拦截" with REJECT) instead of a literal DIRECT policy.
+// Collect every group whose whole membership resolves to DIRECT / REJECT.
+function clashDirectGroups(groups) {
+    const direct = new Set()
+    const list = Array.isArray(groups) ? groups : []
+    let changed = true
+    while (changed) {
+        changed = false
+        for (const group of list) {
+            const name = group && group.name
+            if (!name || direct.has(name)) continue
+            const members = Array.isArray(group.proxies) ? group.proxies : []
+            if (!members.length) continue
+            const isDirect = members.every(member =>
+                member === 'DIRECT' || member === 'REJECT' || direct.has(member)
+            )
+            if (!isDirect) continue
+            direct.add(name)
+            changed = true
+        }
+    }
+    return direct
+}
+
+// nameserver-policy keys are derived from the preset's real routing rules:
+// - presets with rule-providers (e.g. personal): every rule-set routed to
+//   DIRECT or REJECT resolves through domestic DNS, so mainland sites keep
+//   their local CDN answers and blocked lookups never reach foreign DNS;
+// - inline presets (basic/standard/...): DOMAIN and DOMAIN-SUFFIX rules routed
+//   to DIRECT / REJECT (or to a group that resolves to DIRECT / REJECT) become
+//   matching domain wildcards.
+function clashNameserverPolicy(rules, providers, groups) {
+    const domestic = [...CLASH_DOMESTIC_DNS]
+    const policy = {}
+    for (const domain of CLASH_LOCAL_DOMAINS) policy[domain] = domestic
+    const directGroups = clashDirectGroups(groups)
+    const isDirectAction = action =>
+        action === 'DIRECT' || action === 'REJECT' || directGroups.has(action)
+    const list = Array.isArray(rules) ? rules : []
+    if (providers) {
+        for (const rule of list) {
+            const parts = String(rule).split(',')
+            if (parts[0].trim().toUpperCase() !== 'RULE-SET') continue
+            const name = (parts[1] || '').trim()
+            const action = (parts[2] || '').trim()
+            if (!name || !providers[name]) continue
+            if (!isDirectAction(action)) continue
+            policy[`rule-set:${name}`] = domestic
+        }
+    } else {
+        for (const rule of list) {
+            const parts = String(rule).split(',')
+            const type = parts[0].trim().toUpperCase()
+            const value = (parts[1] || '').trim()
+            const action = (parts[2] || '').trim()
+            if (!value || !isDirectAction(action)) continue
+            if (type === 'DOMAIN-SUFFIX') policy[`+.${value}`] = domestic
+            else if (type === 'DOMAIN') policy[value] = domestic
+        }
+    }
+    return policy
+}
+
+function clashDnsConfig(target, rules, ruleProviders, proxyGroups) {
+    if (!CLASH_MIHOMO_TARGETS.has(target)) return clashLegacyDnsConfig(target)
+
+    const providers = ruleProviders && typeof ruleProviders === 'object' ? ruleProviders : null
+    return {
+        enable: true,
+        ipv6: false,
+        listen: '0.0.0.0:1053',
+        'enhanced-mode': 'fake-ip',
+        'fake-ip-range': '198.18.0.1/16',
+        'fake-ip-filter-mode': 'blacklist',
+        'fake-ip-filter': clashFakeIpFilter(providers),
+        'cache-algorithm': 'arc',
+        'default-nameserver': [...CLASH_BOOTSTRAP_DNS],
+        'proxy-server-nameserver': [...CLASH_BOOTSTRAP_DNS],
+        'direct-nameserver': [...CLASH_DOMESTIC_DNS],
+        'direct-nameserver-follow-policy': true,
+        'nameserver-policy': clashNameserverPolicy(rules, providers, proxyGroups),
+        nameserver: [...CLASH_PROXY_DNS],
+        fallback: [],
+        'fallback-filter': { geoip: false },
+        'prefer-h3': false,
+        'respect-rules': false,
+        'use-hosts': false,
+        'use-system-hosts': false
+    }
+}
+
+function clashLegacyDnsConfig(target) {
     const dns = {
         enable: true,
-        ipv6: false
+        ipv6: false,
+        'enhanced-mode': 'fake-ip',
+        'fake-ip-range': '198.18.0.1/16',
+        'fake-ip-filter': [...CLASH_DNS_FAKE_IP_FILTER],
+        'default-nameserver': [...CLASH_DNS_DEFAULT_NAMESERVER],
+        nameserver: [...CLASH_DNS_NAMESERVER],
+        fallback: [...CLASH_DNS_FALLBACK],
+        'fallback-filter': { ...CLASH_DNS_FALLBACK_FILTER, ipcidr: [...CLASH_DNS_FALLBACK_FILTER.ipcidr] }
     }
-    if (CLASH_MIHOMO_TARGETS.has(target)) dns['respect-rules'] = true
-    dns['enhanced-mode'] = 'fake-ip'
-    dns['fake-ip-range'] = '198.18.0.1/16'
-    dns['fake-ip-filter'] = [...CLASH_DNS_FAKE_IP_FILTER]
-    dns['default-nameserver'] = [...CLASH_DNS_DEFAULT_NAMESERVER]
     if (target !== 'clash') dns['proxy-server-nameserver'] = [...CLASH_DNS_DEFAULT_NAMESERVER]
-    dns.nameserver = [...CLASH_DNS_NAMESERVER]
-    dns.fallback = [...CLASH_DNS_FALLBACK]
-    dns['fallback-filter'] = { ...CLASH_DNS_FALLBACK_FILTER, ipcidr: [...CLASH_DNS_FALLBACK_FILTER.ipcidr] }
     return dns
 }
 

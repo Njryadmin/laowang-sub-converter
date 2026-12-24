@@ -80,21 +80,65 @@ for (const target of TARGET_DEFINITIONS) {
         assert.equal(dns.ipv6, false, `${target.id} dns should disable IPv6`)
         assert.equal(dns['enhanced-mode'], 'fake-ip', `${target.id} dns should use fake-ip`)
         assert.equal(dns['fake-ip-range'], '198.18.0.1/16', `${target.id} dns fake-ip range`)
-        assert.deepEqual(dns['fake-ip-filter'], ['*.lan', '*.local', 'localhost.ptlogin2.qq.com'])
-        assert.deepEqual(dns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
-        assert.deepEqual(dns.nameserver, ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query'])
-        assert.deepEqual(dns.fallback, ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'])
-        assert.deepEqual(dns['fallback-filter'], { geoip: true, 'geoip-code': 'CN', ipcidr: ['240.0.0.0/4'] })
-        if (target.id === 'clash') {
-            assert.equal(dns['proxy-server-nameserver'], undefined, 'classic Clash has no proxy-server-nameserver')
-            assert.equal(dns['respect-rules'], undefined, 'classic Clash has no respect-rules')
-        } else {
+        const isMihomo = ['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'].includes(target.id)
+        if (isMihomo) {
+            // mihomo-family: DNS pipeline from the linux.do DNS guide, tuned to
+            // the preset's own routing rules (basic has no rule-providers here).
+            assert.equal(dns.listen, '0.0.0.0:1053')
+            assert.equal(dns['fake-ip-filter-mode'], 'blacklist')
+            assert.deepEqual(dns['fake-ip-filter'], [
+                '*.lan',
+                '*.local',
+                '*.arpa',
+                'time.*.com',
+                'ntp.*.com',
+                '+.market.xiaomi.com',
+                'localhost.ptlogin2.qq.com',
+                '*.msftncsi.com',
+                'www.msftconnecttest.com'
+            ])
+            assert.equal(dns['cache-algorithm'], 'arc')
+            assert.deepEqual(dns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
             assert.deepEqual(dns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
-        }
-        if (['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'].includes(target.id)) {
-            assert.equal(dns['respect-rules'], true, `${target.id} dns should follow routing rules`)
+            const domestic = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
+            assert.deepEqual(dns['direct-nameserver'], domestic)
+            assert.equal(dns['direct-nameserver-follow-policy'], true)
+            assert.deepEqual(dns['nameserver-policy'], {
+                '+.lan': domestic,
+                '+.local': domestic,
+                '+.in-addr.arpa': domestic
+            })
+            assert.deepEqual(dns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
+            assert.deepEqual(dns.fallback, [])
+            assert.deepEqual(dns['fallback-filter'], { geoip: false })
+            assert.equal(dns['prefer-h3'], false)
+            assert.equal(dns['respect-rules'], false)
+            assert.equal(dns['use-hosts'], false)
+            assert.equal(dns['use-system-hosts'], false)
+
+            const sniffer = config.sniffer
+            assert.ok(sniffer, `${target.id} should emit sniffer`)
+            assert.equal(sniffer.enable, true)
+            assert.equal(sniffer['force-dns-mapping'], true)
+            assert.equal(sniffer['parse-pure-ip'], true)
+            assert.equal(sniffer['override-destination'], true)
+            assert.deepEqual(sniffer.sniff.HTTP.ports, [80, '8080-8880'])
+            assert.deepEqual(sniffer.sniff.TLS.ports, [443, 8443])
+            assert.deepEqual(sniffer.sniff.QUIC.ports, [443, 8443])
         } else {
+            // Stash / classic Clash keep the conservative fake-ip + fallback-filter block.
+            assert.equal(config.sniffer, undefined, `${target.id} should not emit mihomo sniffer`)
+            assert.deepEqual(dns['fake-ip-filter'], ['*.lan', '*.local', 'localhost.ptlogin2.qq.com'])
+            assert.deepEqual(dns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
+            assert.deepEqual(dns.nameserver, ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query'])
+            assert.deepEqual(dns.fallback, ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'])
+            assert.deepEqual(dns['fallback-filter'], { geoip: true, 'geoip-code': 'CN', ipcidr: ['240.0.0.0/4'] })
             assert.equal(dns['respect-rules'], undefined, `${target.id} dns should not use respect-rules`)
+            if (target.id === 'clash') {
+                assert.equal(dns['proxy-server-nameserver'], undefined, 'classic Clash has no proxy-server-nameserver')
+            } else {
+                assert.deepEqual(dns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
+            }
         }
     }
 

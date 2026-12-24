@@ -222,15 +222,56 @@ async function main() {
         assert.match(clash.body, /proxies:/)
         assert.match(clash.body, /Mock-SS/)
         assert.match(clash.body, /Mock-AnyTLS/)
+        assert.match(clash.body, /^sniffer:$/m, 'mihomo-family targets emit a sniffer block')
         assert.match(clash.body, /^dns:$/m)
-        assert.match(clash.body, /^  enable: true$/m)
-        assert.match(clash.body, /^  ipv6: false$/m)
-        assert.match(clash.body, /^  respect-rules: true$/m)
-        assert.match(clash.body, /^  enhanced-mode: fake-ip$/m)
-        assert.match(clash.body, /^  proxy-server-nameserver:\n    - 223\.5\.5\.5\n    - 119\.29\.29\.29$/m)
-        assert.match(clash.body, /^  nameserver:\n    - https:\/\/223\.5\.5\.5\/dns-query\n    - https:\/\/1\.12\.12\.12\/dns-query$/m)
-        assert.match(clash.body, /^  fallback:\n    - https:\/\/1\.1\.1\.1\/dns-query\n    - https:\/\/8\.8\.8\.8\/dns-query$/m)
-        assert.match(clash.body, /^  fallback-filter:\n    geoip: true\n    geoip-code: CN$/m)
+        const clashConfig = yaml.load(clash.body.replace(/^#.*\n/gm, ''))
+        assert.equal(clashConfig.sniffer.enable, true)
+        assert.equal(clashConfig.sniffer['force-dns-mapping'], true)
+        assert.equal(clashConfig.sniffer['parse-pure-ip'], true)
+        assert.equal(clashConfig.sniffer['override-destination'], true)
+        assert.deepEqual(clashConfig.sniffer.sniff, {
+            HTTP: { ports: [80, '8080-8880'] },
+            TLS: { ports: [443, 8443] },
+            QUIC: { ports: [443, 8443] }
+        })
+        const clashDns = clashConfig.dns
+        assert.equal(clashDns.enable, true)
+        assert.equal(clashDns.ipv6, false)
+        assert.equal(clashDns['enhanced-mode'], 'fake-ip')
+        assert.equal(clashDns['fake-ip-range'], '198.18.0.1/16')
+        assert.deepEqual(clashDns['fake-ip-filter'], [
+            '*.lan',
+            '*.local',
+            '*.arpa',
+            'time.*.com',
+            'ntp.*.com',
+            '+.market.xiaomi.com',
+            'localhost.ptlogin2.qq.com',
+            '*.msftncsi.com',
+            'www.msftconnecttest.com'
+        ])
+        assert.deepEqual(clashDns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
+        assert.deepEqual(clashDns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
+        const domesticDns = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
+        assert.deepEqual(clashDns['direct-nameserver'], domesticDns)
+        assert.equal(clashDns['direct-nameserver-follow-policy'], true)
+        // The standard preset sends China domains to its 全球直连 group, so the
+        // policy layer mirrors those rules instead of a hardcoded domain list.
+        assert.deepEqual(
+            Object.keys(clashDns['nameserver-policy']),
+            ['+.lan', '+.local', '+.in-addr.arpa', '+.cn', '+.baidu.com', '+.bilibili.com', '+.qq.com', '+.taobao.com']
+        )
+        for (const [domain, servers] of Object.entries(clashDns['nameserver-policy'])) {
+            assert.deepEqual(servers, domesticDns, `${domain} should resolve through domestic DNS`)
+        }
+        assert.equal(clashDns['nameserver-policy']['+.openai.com'], undefined, 'proxied domains must not use domestic DNS')
+        assert.deepEqual(clashDns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
+        assert.deepEqual(clashDns.fallback, [])
+        assert.deepEqual(clashDns['fallback-filter'], { geoip: false })
+        assert.equal(clashDns['prefer-h3'], false)
+        assert.equal(clashDns['respect-rules'], false)
+        assert.equal(clashDns['use-hosts'], false)
+        assert.equal(clashDns['use-system-hosts'], false)
 
         const invalidConvertTarget = await request(appPort, 'GET', `/api/convert?target=unknown&url=${encodeURIComponent(sub1)}`)
         assert.equal(invalidConvertTarget.status, 400)
@@ -344,6 +385,45 @@ async function main() {
         assert.equal(personalConfig['rule-providers'].cn.format, 'text')
         assert.equal(personalConfig['rule-providers'].cn.behavior, 'classical')
         assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
+        // DNS-only rule-sets: mirrored from personal-rules profile.yaml so the
+        // fake-ip-filter and nameserver-policy layers can reference them.
+        for (const dnsOnly of ['fakeip-filter', 'fakeip-filter-cdn', 'trackers', 'trackers-cdn']) {
+            assert.ok(personalConfig['rule-providers'][dnsOnly], `personal preset should register ${dnsOnly}`)
+            assert.equal(personalConfig['rule-providers'][dnsOnly].behavior, 'classical')
+            assert.equal(personalConfig['rule-providers'][dnsOnly].format, 'text')
+        }
+        assert.equal(personalConfig.sniffer.enable, true, 'mihomo + personal should emit sniffer')
+        assert.deepEqual(personalConfig.dns['fake-ip-filter'], [
+            'rule-set:fakeip-filter',
+            'rule-set:trackers',
+            '+.lan',
+            '+.local',
+            '+.in-addr.arpa'
+        ])
+        const personalPolicy = personalConfig.dns['nameserver-policy']
+        const directRulesets = [
+            'private', 'private-cdn',
+            'ads', 'ads-cdn',
+            'adult', 'adult-cdn',
+            'networktest', 'networktest-cdn',
+            'cn', 'cn-cdn',
+            'cnip', 'cnip-cdn'
+        ]
+        assert.deepEqual(
+            Object.keys(personalPolicy),
+            ['+.lan', '+.local', '+.in-addr.arpa', ...directRulesets.map(name => `rule-set:${name}`)],
+            'nameserver-policy keys should mirror the personal preset DIRECT/REJECT rule-sets'
+        )
+        for (const [key, servers] of Object.entries(personalPolicy)) {
+            assert.deepEqual(servers, domesticDns, `${key} should resolve through domestic DNS`)
+        }
+        assert.equal(personalPolicy['rule-set:ai'], undefined, 'proxied rule-sets must not use domestic DNS')
+        assert.deepEqual(personalConfig.dns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
+        for (const rule of personalConfig.rules) {
+            const [type, name, policy] = rule.split(',')
+            if (type !== 'RULE-SET' || !['DIRECT', 'REJECT'].includes(policy)) continue
+            assert.ok(personalPolicy[`rule-set:${name}`], `RULE-SET,${name},${policy} should have a nameserver-policy entry`)
+        }
         const personalGroupNames = personalConfig['proxy-groups'].map(group => group.name)
         for (const omitted of ['♻️ Auto', '🇭🇰 HongKong', '🏠 HomeBroadband', '💰 LowRate', '🇹🇼 Taiwan', '🇯🇵 Japan']) {
             assert.ok(

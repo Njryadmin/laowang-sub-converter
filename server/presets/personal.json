@@ -538,6 +538,38 @@
           "interval": 86400,
           "path": "./ruleset/cnip-cdn.list",
           "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/cnip.list"
+        },
+        "fakeip-filter": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/fakeip-filter.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/fakeip-filter.list"
+        },
+        "fakeip-filter-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/fakeip-filter-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/fakeip-filter.list"
+        },
+        "trackers": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/trackers.list",
+          "url": "https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/trackers.list"
+        },
+        "trackers-cdn": {
+          "type": "http",
+          "behavior": "classical",
+          "format": "text",
+          "interval": 86400,
+          "path": "./ruleset/trackers-cdn.list",
+          "url": "https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/trackers.list"
         }
       },
       "rules": [

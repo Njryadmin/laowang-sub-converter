@@ -109,6 +109,25 @@ for (const rule of policy.rules || []) {
     }
 }
 
+// DNS-only rule-sets: personal-rules profile.yaml registers them as
+// rule-providers and points dns.fake-ip-filter at them (rule-set:<name>);
+// they are not matched by the rules section. mihomo accepts both the raw and
+// the jsDelivr source, matching how every other rule-set is registered.
+const DNS_ONLY_RULESETS = ['fakeip-filter', 'trackers']
+for (const name of DNS_ONLY_RULESETS) {
+    for (const variant of [name, `${name}-cdn`]) {
+        const cdn = variant !== name
+        ruleProviders[variant] = {
+            type: 'http',
+            behavior: 'classical',
+            format: 'text',
+            interval: 86400,
+            path: `./ruleset/${variant}.list`,
+            url: providerUrl(name, cdn)
+        }
+    }
+}
+
 const presets = {
     personal: {
         name: '个人规则（全量规则集）',
