@@ -38,7 +38,7 @@ export const TARGET_DEFINITIONS = [
     target('surfboard', 'Surfboard', 'Android CONF', 'conf', SURFBOARD_TYPES),
     target('quantumultx', 'Quantumult X', 'iOS 配置片段', 'text', QUANTUMULT_X_TYPES),
     target('loon', 'Loon', 'iOS CONF', 'conf', LOON_TYPES),
-    target('shadowrocket', 'Shadowrocket', 'Base64 分享链接', 'base64', ALL_TYPES.filter(type => type !== 'hysteria')),
+    target('shadowrocket', 'Shadowrocket', 'Base64 链接 / CONF 模板', 'base64', ALL_TYPES.filter(type => type !== 'hysteria'), { rulePresets: true }),
     target('v2rayn', 'V2RayN', 'Windows 分享链接', 'base64', ['ss', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'http', 'socks5', 'anytls']),
     target('v2rayng', 'V2RayNG', 'Android 分享链接', 'base64', ['ss', 'vmess', 'vless', 'trojan', 'http', 'socks5']),
     target('v2rayu', 'V2RayU', 'macOS 分享链接', 'base64', ['ss', 'vmess'])
@@ -60,22 +60,45 @@ export function getTargetDefinition(value) {
     return TARGET_DEFINITIONS.find(item => item.id === id) || null
 }
 
-function target(id, name, platform, format, nodeTypes) {
-    const extension = format === 'yaml' ? 'yaml'
-        : format === 'json' ? 'json'
-            : format === 'conf' ? 'conf'
-                : 'txt'
-    const contentType = format === 'yaml' ? 'text/yaml; charset=utf-8'
-        : format === 'json' ? 'application/json; charset=utf-8'
-            : 'text/plain; charset=utf-8'
+// Targets that can use the shared rule-preset library: every YAML target plus
+// targets that opt in through `rulePresets` (currently Shadowrocket, which
+// switches from Base64 share links to a CONF profile when a preset is given).
+export function supportsRulePreset(value) {
+    const definition = getTargetDefinition(value)
+    if (!definition) return false
+    return definition.format === 'yaml' || definition.rulePresets === true
+}
 
+// Effective output format for a target given the conversion options. Only
+// targets with `rulePresets` change format: Shadowrocket emits a CONF profile
+// when `rulePreset` is set and Base64 share links otherwise.
+export function outputInfoForTarget(value, options = {}) {
+    const definition = getTargetDefinition(value)
+    if (!definition) return { format: '', ...formatInfo('') }
+    const rulePreset = typeof options.rulePreset === 'string' ? options.rulePreset.trim() : ''
+    const format = definition.rulePresets === true && rulePreset ? 'conf' : definition.format
+    return { format, ...formatInfo(format) }
+}
+
+export function outputFormatForTarget(value, options = {}) {
+    return outputInfoForTarget(value, options).format
+}
+
+function formatInfo(format) {
+    if (format === 'yaml') return { extension: 'yaml', contentType: 'text/yaml; charset=utf-8' }
+    if (format === 'json') return { extension: 'json', contentType: 'application/json; charset=utf-8' }
+    if (format === 'conf') return { extension: 'conf', contentType: 'text/plain; charset=utf-8' }
+    return { extension: 'txt', contentType: 'text/plain; charset=utf-8' }
+}
+
+function target(id, name, platform, format, nodeTypes, options = {}) {
     return Object.freeze({
         id,
         name,
         platform,
         format,
-        extension,
-        contentType,
+        ...formatInfo(format),
+        rulePresets: options.rulePresets === true,
         nodeTypes: Object.freeze([...nodeTypes])
     })
 }

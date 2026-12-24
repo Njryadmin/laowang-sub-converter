@@ -92,8 +92,9 @@ router.post('/', async (req, res) => {
             return res.status(422).json({ error: 'No nodes can be converted to the selected target client' })
         }
 
-        res.setHeader('Content-Type', contentTypeForTarget(target))
-        res.setHeader('Content-Disposition', `attachment; filename="merged-${target}.${extensionForTarget(target)}"`)
+        const outputOptions = { rulePreset: typeof rulePreset === 'string' ? rulePreset.trim() : '' }
+        res.setHeader('Content-Type', contentTypeForTarget(target, outputOptions))
+        res.setHeader('Content-Disposition', `attachment; filename="merged-${target}.${extensionForTarget(target, outputOptions)}"`)
 
         // 如果请求 JSON 格式的响应
         if (req.query.format === 'json') {

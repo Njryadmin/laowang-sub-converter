@@ -27,7 +27,7 @@
           </label>
 
           <label class="field">
-            <span>规则模板{{ supportsRulePreset ? '' : '（仅 YAML 客户端）' }}</span>
+            <span>规则模板{{ supportsRulePreset ? '' : '（仅 YAML / Shadowrocket）' }}</span>
             <select class="select" v-model="options.rulePreset" :disabled="!supportsRulePreset">
               <option v-for="preset in rulePresets" :key="preset.value" :value="preset.value" :title="preset.description">
                 {{ preset.label }}
@@ -125,7 +125,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Download, Eye, GitMerge } from 'lucide-vue-next'
-import { TARGET_DEFINITIONS, getTargetDefinition } from '../../shared/targets.js'
+import { TARGET_DEFINITIONS, outputInfoForTarget, supportsRulePreset as targetSupportsRulePreset } from '../../shared/targets.js'
 import { apiErrorMessage } from '../utils/apiError.js'
 import { downloadBlob } from '../utils/download.js'
 import { FALLBACK_RULE_PRESETS, loadRulePresetOptions, toRulePresetOptions } from '../utils/rulePresets.js'
@@ -154,14 +154,16 @@ const options = reactive({
 
 const targets = TARGET_DEFINITIONS.map(client => ({
   id: client.id,
-  name: `${client.name} ${client.extension.toUpperCase()}`
+  name: client.rulePresets
+    ? `${client.name} ${client.extension.toUpperCase()}/CONF`
+    : `${client.name} ${client.extension.toUpperCase()}`
 }))
 
 const urls = computed(() => urlsContent.value
   .split('\n')
   .map(url => url.trim())
   .filter(url => /^https?:\/\//i.test(url)))
-const supportsRulePreset = computed(() => getTargetDefinition(target.value)?.format === 'yaml')
+const supportsRulePreset = computed(() => targetSupportsRulePreset(target.value))
 
 const previewMerge = async () => {
   loading.value = true
@@ -201,7 +203,7 @@ const downloadMerge = async () => {
       throw new Error(apiErrorMessage(text, `合并失败（HTTP ${response.status}）`))
     }
     const blob = await response.blob()
-    downloadBlob(blob, `merged-${target.value}.${extensionFor(target.value)}`)
+    downloadBlob(blob, `merged-${target.value}.${extensionFor(target.value, supportsRulePreset.value ? options.rulePreset : '')}`)
   } catch (err) {
     error.value = apiErrorMessage(err, '合并失败')
   } finally {
@@ -209,8 +211,8 @@ const downloadMerge = async () => {
   }
 }
 
-const extensionFor = (client) => {
-  return getTargetDefinition(client)?.extension || 'txt'
+const extensionFor = (client, rulePreset = '') => {
+  return outputInfoForTarget(client, { rulePreset }).extension || 'txt'
 }
 </script>
 

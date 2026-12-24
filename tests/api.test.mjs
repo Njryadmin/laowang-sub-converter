@@ -411,6 +411,68 @@ async function main() {
             )
         }
 
+        // Shadowrocket: rulePreset switches output from Base64 to a CONF profile.
+        const shadowrocketPreset = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=standard`
+        )
+        assert.equal(shadowrocketPreset.status, 200, shadowrocketPreset.body)
+        assert.match(shadowrocketPreset.headers['content-type'], /text\/plain/)
+        assert.match(shadowrocketPreset.headers['content-disposition'], /filename="config\.conf"/)
+        assert.match(shadowrocketPreset.body, /^\[General\]$/m)
+        assert.match(shadowrocketPreset.body, /^\[Proxy\]$/m)
+        assert.match(shadowrocketPreset.body, /^\[Proxy Group\]$/m)
+        assert.match(shadowrocketPreset.body, /^\[Rule\]$/m)
+        assert.match(shadowrocketPreset.body, new RegExp(`^Mock-SS = ss,127\\.0\\.0\\.1,${onlineA.port},password=password,method=aes-256-gcm$`, 'm'))
+        assert.match(shadowrocketPreset.body, /^Mock-AnyTLS = anytls,127\.0\.0\.1,/m)
+        assert.match(shadowrocketPreset.body, /^🚀 节点选择 = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
+        assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,🤖 AI 服务$/m)
+        assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,🎯 全球直连,no-resolve$/m)
+        assert.match(shadowrocketPreset.body, /^FINAL,🐟 漏网之鱼$/m)
+        assert.doesNotMatch(shadowrocketPreset.body, /MATCH,/, 'Shadowrocket rules use FINAL instead of MATCH')
+        assert.doesNotMatch(shadowrocketPreset.body, /\bundefined\b/)
+
+        const shadowrocketDefault = await request(appPort, 'GET', `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0`)
+        assert.equal(shadowrocketDefault.status, 200, shadowrocketDefault.body)
+        assert.match(shadowrocketDefault.headers['content-disposition'], /filename="config\.txt"/)
+        const decodedShadowrocket = Buffer.from(shadowrocketDefault.body, 'base64').toString('utf8')
+        assert.ok(
+            decodedShadowrocket.split('\n').every(line => line.includes('://')),
+            'Shadowrocket without rulePreset stays Base64 share links'
+        )
+
+        const shadowrocketPersonal = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=personal`
+        )
+        assert.equal(shadowrocketPersonal.status, 200, shadowrocketPersonal.body)
+        assert.match(shadowrocketPersonal.body, /^🚀 Select = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
+        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
+        assert.match(shadowrocketPersonal.body, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
+        assert.match(shadowrocketPersonal.body, /^FINAL,🚀 Proxies$/m)
+        assert.doesNotMatch(shadowrocketPersonal.body, /^RULE-SET,(?!https?:)/m, 'RULE-SET rules should reference provider URLs')
+
+        const shadowrocketCustom = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=my-rules`
+        )
+        assert.equal(shadowrocketCustom.status, 200, shadowrocketCustom.body)
+        const customShadowrocketGroups = shadowrocketCustom.body.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n')
+        assert.deepEqual(customShadowrocketGroups, [
+            'Proxy = select,Auto,DIRECT,Mock-SS,Mock-VMess,Mock-AnyTLS',
+            'Auto = url-test,Mock-SS,Mock-VMess,Mock-AnyTLS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150',
+            'SS Only = url-test,Mock-SS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150'
+        ])
+        const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n')
+        assert.deepEqual(customShadowrocketRules, [
+            'RULE-SET,https://example.com/custom.list,Proxy',
+            'DOMAIN-SUFFIX,example.com,SS Only',
+            'FINAL,Proxy'
+        ])
+
         // A malformed custom file must never break preset listing or conversion.
         await new Promise(resolve => setTimeout(resolve, 25))
         fs.writeFileSync(customPresetFile, '{ not valid json')
@@ -436,6 +498,7 @@ async function main() {
             target.extension === 'json' &&
             target.nodeTypes.includes('anytls')
         ))
+        assert.ok(targetList.some(target => target.id === 'shadowrocket' && target.rulePresets === true), 'shadowrocket should advertise rule-preset support')
 
         for (const target of targetList) {
             const converted = await request(
@@ -471,6 +534,18 @@ async function main() {
         const mergeJson = JSON.parse(merge.body)
         assert.ok(mergeJson.outbounds.some(outbound => outbound.type === 'anytls'))
 
+        const shadowrocketMerge = await request(appPort, 'POST', '/api/merge', {
+            urls: [sub1],
+            target: 'shadowrocket',
+            dedupe: true,
+            emoji: false,
+            rulePreset: 'standard'
+        })
+        assert.equal(shadowrocketMerge.status, 200, shadowrocketMerge.body)
+        assert.match(shadowrocketMerge.headers['content-disposition'], /filename="merged-shadowrocket\.conf"/)
+        assert.match(shadowrocketMerge.body, /^\[Proxy\]$/m)
+        assert.match(shadowrocketMerge.body, /^FINAL,🐟 漏网之鱼$/m)
+
         const healthCheck = await request(appPort, 'POST', '/api/health/check', {
             url: health,
             exportTarget: 'clashmeta',
@@ -483,6 +558,19 @@ async function main() {
         assert.equal(healthJson.summary.offline, 1)
         assert.match(healthJson.exportConfig, /Mock-SS/)
         assert.doesNotMatch(healthJson.exportConfig, /Mock-Offline/)
+
+        const shadowrocketHealth = await request(appPort, 'POST', '/api/health/check', {
+            url: health,
+            exportTarget: 'shadowrocket',
+            timeout: 800,
+            concurrent: 2
+        })
+        assert.equal(shadowrocketHealth.status, 200, shadowrocketHealth.body)
+        const shadowrocketHealthJson = JSON.parse(shadowrocketHealth.body)
+        assert.equal(shadowrocketHealthJson.exportFileName, 'online-nodes.conf')
+        assert.match(shadowrocketHealthJson.exportConfig, /^\[Proxy\]$/m)
+        assert.match(shadowrocketHealthJson.exportConfig, /^FINAL,🐟 漏网之鱼$/m)
+        assert.doesNotMatch(shadowrocketHealthJson.exportConfig, /Mock-Offline/)
 
         const ping = await request(appPort, 'GET', `/api/health/ping?server=127.0.0.1&port=${onlineA.port}&timeout=800`)
         assert.equal(ping.status, 200, ping.body)

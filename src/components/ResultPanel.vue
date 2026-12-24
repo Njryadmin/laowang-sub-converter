@@ -71,7 +71,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { Check, Copy, Download, Loader2, QrCode } from 'lucide-vue-next'
-import { getTargetDefinition, normalizeTargetId } from '../../shared/targets.js'
+import { getTargetDefinition, normalizeTargetId, outputInfoForTarget } from '../../shared/targets.js'
 import { copyText } from '../utils/clipboard.js'
 import { downloadBlob } from '../utils/download.js'
 
@@ -104,6 +104,15 @@ const target = computed(() => {
   }
 })
 
+const rulePreset = computed(() => {
+  try {
+    return new URL(props.result).searchParams.get('rulePreset') || ''
+  } catch {
+    return ''
+  }
+})
+const outputInfo = computed(() => outputInfoForTarget(target.value, { rulePreset: rulePreset.value }))
+const isShareLinkOutput = computed(() => SHARE_LINK_TARGETS.has(target.value) && outputInfo.value.format === 'base64')
 const clientLabel = computed(() => getTargetDefinition(target.value)?.name || target.value)
 const activeQrItem = computed(() => qrItems.value[activeQrIndex.value])
 
@@ -135,16 +144,12 @@ const downloadConfig = async () => {
     }
 
     const blob = await response.blob()
-    downloadBlob(blob, `${target.value}-config.${extensionFor(target.value)}`)
+    downloadBlob(blob, `${target.value}-config.${outputInfo.value.extension}`)
   } catch (err) {
     error.value = err.message || '下载失败'
   } finally {
     downloading.value = false
   }
-}
-
-const extensionFor = (client) => {
-  return getTargetDefinition(client)?.extension || 'txt'
 }
 
 const toggleQR = async () => {
@@ -168,7 +173,7 @@ const prepareQrItems = async () => {
   }]
 
   try {
-    if (SHARE_LINK_TARGETS.has(target.value)) {
+    if (isShareLinkOutput.value) {
       const response = await fetch(props.result)
       if (!response.ok) throw new Error(`加载转换结果失败：HTTP ${response.status}`)
       const encoded = await response.text()
@@ -184,7 +189,7 @@ const prepareQrItems = async () => {
         qrMessage.value = '当前输出没有解析到单节点分享链接。'
       }
     } else {
-      qrMessage.value = '该客户端推荐扫描订阅地址二维码；完整 YAML/JSON 通常过大，不适合直接生成二维码。'
+      qrMessage.value = '该客户端推荐扫描订阅地址二维码；完整 YAML/JSON/CONF 通常过大，不适合直接生成二维码。'
     }
   } catch (err) {
     qrMessage.value = err.message || '无法加载更多二维码，订阅地址二维码仍可使用。'

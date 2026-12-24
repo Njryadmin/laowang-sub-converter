@@ -22,13 +22,15 @@ export const FALLBACK_RULE_PRESETS = [
     { id: 'personal', name: 'Personal' }
 ]
 
-// The basic preset keeps the empty value used by the existing forms.
+// Every preset keeps its own id as the option value, so `basic` is sent
+// explicitly (Shadowrocket switches to a CONF profile only when rulePreset is
+// present, and `basic` must not fall back to Base64 share links).
 export function toRulePresetOptions(presets) {
     const list = Array.isArray(presets) && presets.length ? presets : FALLBACK_RULE_PRESETS
     return list
         .filter(item => item && typeof item.id === 'string' && item.id)
         .map(item => ({
-            value: item.id === 'basic' ? '' : item.id,
+            value: item.id,
             label: RULE_PRESET_LABELS[item.id] || item.name || item.id,
             description: typeof item.description === 'string' ? item.description : ''
         }))

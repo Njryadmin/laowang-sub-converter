@@ -86,10 +86,10 @@
 | --- | --- |
 | YAML | Clash、Clash Meta、Mihomo、Stash、Clash Verge、Clash Nyanpasu、FlClash |
 | sing-box JSON | sing-box、Hiddify、NekoBox、SFA、SFI、SFM |
-| CONF/文本 | Surge、Surfboard、Loon、Quantumult X |
-| 分享链接/Base64 | Shadowrocket、V2RayN、V2RayNG、V2RayU |
+| CONF/文本 | Surge、Surfboard、Loon、Quantumult X、Shadowrocket（带 `rulePreset` 时输出 `.conf`） |
+| 分享链接/Base64 | Shadowrocket（不带 `rulePreset`）、V2RayN、V2RayNG、V2RayU |
 
-不同客户端支持范围不同：项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon 和 sing-box 使用各自字段格式。
+不同客户端支持范围不同：项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon、Shadowrocket（CONF 模式）和 sing-box 使用各自字段格式。
 
 ## 🚀 快速部署
 
@@ -220,7 +220,7 @@ curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/ma
 
 ## 🧩 自定义分流规则模板
 
-YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）支持“分流规则模板”：通过转换接口的 `rulePreset` 参数或页面「高级转换选项 → 分流规则模板」选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
+YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）与 `shadowrocket` 支持“分流规则模板”：通过转换接口的 `rulePreset` 参数或页面「高级转换选项 → 分流规则模板」选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
 
 | 来源 | 位置 | 说明 |
 | --- | --- | --- |
@@ -283,7 +283,16 @@ curl http://127.0.0.1:3000/api/rules/presets
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
 
-它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
+它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标（`shadowrocket` 会把 `RULE-SET` 换成规则集 URL 并改写 `NETWORK` → `PROTOCOL`）；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
+
+### Shadowrocket CONF 输出
+
+`shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
+
+- `MATCH,<策略>` → `FINAL,<策略>`；`RULE-SET,<provider>,<策略>` → `RULE-SET,<provider 的 url>,<策略>`（`personal` 预设的 raw 与 jsDelivr 双源各输出一条）。
+- `GEOIP,LAN,<策略>` 展开为 7 条私有网段 `IP-CIDR,<cidr>,<策略>,no-resolve`；复合规则中的 `NETWORK,udp|tcp` 改写为 `PROTOCOL,UDP|TCP`，其余规则类型按原顺序输出。
+- 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`），成员是实际写出的节点名与策略组名；`url-test` 组带 `url` / `interval` / `tolerance`。
+- 没有 Shadowrocket 本地节点行语法的节点（`SSR`、`VLESS Reality`、gRPC 传输、无 uuid/password 的 TUIC v4）会被跳过并记入 `# Skipped nodes:` 注释头；无法识别的规则类型跳过并记入 `# Dropped rules:`。这类订阅请继续使用默认的 Base64 分享链接。
 
 ## 🔌 API
 
@@ -304,7 +313,7 @@ curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexamp
 | `include` | 仅保留匹配关键词的节点，多个关键词用 `\|` 分隔 |
 | `exclude` | 排除匹配关键词的节点，多个关键词用 `\|` 分隔 |
 | `rename` | 重命名规则，例如 `旧名称->新名称` |
-| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id |
+| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id。YAML 目标与 `shadowrocket` 生效；`shadowrocket` 带该参数输出 `.conf` 配置，不带时仍为 Base64 分享链接 |
 
 ### 订阅合并
 

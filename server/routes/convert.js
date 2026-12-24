@@ -56,8 +56,9 @@ router.get('/', async (req, res) => {
             return res.status(422).json({ error: 'No nodes can be converted to the selected target client' })
         }
 
-        res.setHeader('Content-Type', contentTypeForTarget(target))
-        res.setHeader('Content-Disposition', `attachment; filename="config.${extensionForTarget(target)}"`)
+        const outputOptions = { rulePreset: typeof rulePreset === 'string' ? rulePreset.trim() : '' }
+        res.setHeader('Content-Type', contentTypeForTarget(target, outputOptions))
+        res.setHeader('Content-Disposition', `attachment; filename="config.${extensionForTarget(target, outputOptions)}"`)
         res.send(output)
     } catch (error) {
         console.error('Conversion error:', error)

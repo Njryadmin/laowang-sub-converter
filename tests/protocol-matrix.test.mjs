@@ -4,6 +4,7 @@ import { TARGET_DEFINITIONS } from '../shared/targets.js'
 import { parseSubscription, base64, addEmoji } from '../server/utils/parsers.js'
 import { convertToTarget } from '../server/utils/converters.js'
 import { dedupeNodes } from '../server/utils/nodes.js'
+import { contentTypeForTarget, extensionForTarget } from '../server/utils/targets.js'
 
 const b64 = value => Buffer.from(value).toString('base64')
 const publicKey = Buffer.from('0123456789abcdef0123456789abcdef').toString('base64url')
@@ -83,7 +84,18 @@ for (const target of TARGET_DEFINITIONS) {
         assert.equal(config.route.final, 'proxy')
     }
 
-    if (target.format === 'base64') {
+    if (target.id === 'shadowrocket') {
+        // Shadowrocket switches to a Surge-compatible CONF profile when a rule
+        // preset is requested; without one it stays Base64 share links.
+        assert.match(output, /^\[General\]$/m, 'shadowrocket CONF should define [General]')
+        assert.match(output, /^\[Proxy\]$/m, 'shadowrocket CONF should define [Proxy]')
+        assert.match(output, /^\[Proxy Group\]$/m, 'shadowrocket CONF should define [Proxy Group]')
+        assert.match(output, /^\[Rule\]$/m, 'shadowrocket CONF should define [Rule]')
+        assert.ok(output.split('\n').every(line => !line.startsWith('undefined')), 'shadowrocket CONF should not start a line with undefined')
+        assert.doesNotMatch(output, /^SSR = /m, 'SSR has no Shadowrocket local node syntax')
+        assert.doesNotMatch(output, /^VLESS-Reality = /m, 'VLESS Reality has no Shadowrocket local node syntax')
+        assert.match(output, /^# Skipped nodes: SSR 1, VLESS Reality 1$/m, 'shadowrocket CONF should report skipped nodes')
+    } else if (target.format === 'base64') {
         const decoded = base64.decode(output)
         assert.ok(decoded.split('\n').every(line => line.includes('://')))
         const roundTrip = parseSubscription(decoded)
@@ -95,6 +107,50 @@ for (const target of TARGET_DEFINITIONS) {
         assert.ok(output.split('\n').some(line => line.includes('=')))
     }
 }
+
+// Shadowrocket CONF profile: local node lines, policy groups and rules.
+const shadowrocket = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'basic' })
+assert.match(shadowrocket, /^Duplicate = ss,example\.com,8388,password=password,method=aes-256-gcm,obfs=http,obfs-host=example\.com$/m)
+assert.match(
+    shadowrocket,
+    new RegExp(`^Duplicate #2 = vmess,example\\.com,443,password=${uuid},alterId=0,method=auto,tls=true,peer=ws\\.example\\.com,obfs=websocket,obfs-uri=/ws,obfs-host=ws\\.example\\.com$`, 'm'),
+    'VMess WebSocket node line'
+)
+assert.match(shadowrocket, /^Trojan = trojan,example\.com,443,password=pass:word,peer=example\.com$/m)
+assert.match(shadowrocket, /^Hysteria2 = hysteria2,example\.com,443,auth=pass:word,peer=example\.com,obfsParam=obfspass,udp=1$/m)
+assert.match(shadowrocket, new RegExp(`^TUIC = tuic,example\\.com,443,user=${uuid},password=password,peer=example\\.com,alpn=h3,udp=1$`, 'm'))
+assert.match(shadowrocket, /^Snell = snell,example\.com,443,password=psk,obfs=http,obfs-host=example\.com,udp=1$/m)
+assert.match(shadowrocket, /^HTTP = http,example\.com,8080,user,pass$/m)
+assert.match(shadowrocket, /^SOCKS5 = socks5,example\.com,1080,user,pass$/m)
+assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1\.1,allowInsecure=1$/m)
+assert.match(shadowrocket, /^🚀 节点选择 = select,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS$/m, 'select group lists every Shadowrocket node')
+assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
+assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
+assert.match(shadowrocket, /^FINAL,🚀 节点选择$/m, 'MATCH becomes FINAL')
+assert.doesNotMatch(shadowrocket, /^MATCH,/m, 'Shadowrocket uses FINAL instead of MATCH')
+assert.doesNotMatch(shadowrocket, /NETWORK,/, 'logical rules must not keep the mihomo NETWORK keyword')
+assert.equal(extensionForTarget('shadowrocket', { rulePreset: 'basic' }), 'conf')
+assert.equal(extensionForTarget('shadowrocket'), 'txt')
+assert.match(contentTypeForTarget('shadowrocket', { rulePreset: 'basic' }), /^text\/plain/)
+
+// personal preset: RULE-SET provider names resolve to their URLs, duplicate
+// raw/CDN providers stay as two lines, and the AND rule uses PROTOCOL.
+const shadowrocketPersonal = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'personal' })
+assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
+assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,🤖 AI$/m)
+assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must reference provider URLs, not provider names')
+assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
+assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
+assert.match(shadowrocketPersonal, /^FINAL,🚀 Proxies$/m)
+assert.match(
+    shadowrocketPersonal,
+    /^🌐 Other = url-test,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS,url=http:\/\/www\.gstatic\.com\/generate_204,interval=300,tolerance=150$/m,
+    'url-test groups keep explicit members plus health-check options'
+)
+assert.ok(shadowrocketPersonal.split('\n').indexOf('FINAL,🚀 Proxies') > shadowrocketPersonal.split('\n').indexOf('AND,((PROTOCOL,UDP),(DST-PORT,443)),REJECT'))
+// Nodes whose local syntax is unknown are skipped and reported in the header.
+const shadowrocketOnlyReality = convertToTarget(nodes.filter(node => node.type === 'vless'), 'shadowrocket', { rulePreset: 'basic' })
+assert.equal(shadowrocketOnlyReality, '', 'a subscription with only VLESS Reality nodes cannot build a Shadowrocket CONF profile')
 
 const clash = yaml.load(convertToTarget(nodes, 'clash', { rulePreset: 'basic' }).replace(/^#.*\n/gm, ''))
 assert.ok(!clash.proxies.some(proxy => proxy.type === 'vless'))

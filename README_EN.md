@@ -86,10 +86,10 @@ Compared with upstream [tony-wang1990/laowang-sub-converter](https://github.com/
 | --- | --- |
 | YAML | Clash, Clash Meta, Mihomo, Stash, Clash Verge, Clash Nyanpasu, FlClash |
 | sing-box JSON | sing-box, Hiddify, NekoBox, SFA, SFI, SFM |
-| CONF / text | Surge, Surfboard, Loon, Quantumult X |
-| Share links / Base64 | Shadowrocket, V2RayN, V2RayNG, V2RayU |
+| CONF / text | Surge, Surfboard, Loon, Quantumult X, Shadowrocket (a `.conf` profile when `rulePreset` is set) |
+| Share links / Base64 | Shadowrocket (without `rulePreset`), V2RayN, V2RayNG, V2RayU |
 
-Clients differ in what they support: the project keeps a unified compatibility matrix and uses per-client field formats for Mihomo, Stash, Surge, Surfboard, Quantumult X, Loon and sing-box.
+Clients differ in what they support: the project keeps a unified compatibility matrix and uses per-client field formats for Mihomo, Stash, Surge, Surfboard, Quantumult X, Loon, Shadowrocket (CONF mode) and sing-box.
 
 ## 🚀 Quick Deploy
 
@@ -220,7 +220,7 @@ Private addresses are blocked by default to reduce SSRF risk on public deploymen
 
 ## 🧩 Custom Rule Presets
 
-YAML targets (`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`) accept a rule preset via the `rulePreset` parameter or the “分流规则模板” selector in the converter UI. Presets are merged in this order, later sources overriding earlier ones with the same id:
+YAML targets (`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`) and `shadowrocket` accept a rule preset via the `rulePreset` parameter or the “分流规则模板” selector in the converter UI. Presets are merged in this order, later sources overriding earlier ones with the same id:
 
 | Source | Location | Notes |
 | --- | --- | --- |
@@ -283,7 +283,16 @@ The `personal` preset is generated from `Njryadmin/personal-rules` (`config/poli
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
 
-It relies on `RULE-SET`, `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and three `DST-PORT` non-standard-port rules (`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`), and targets mihomo-family clients (`clashmeta`, `mihomo`, `clashverge`, `clashnyanpasu`, `flclash`); legacy `clash` and `stash` targets are untested — use `basic`–`streaming` or an inline custom preset there.
+It relies on `RULE-SET`, `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and three `DST-PORT` non-standard-port rules (`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`), and targets mihomo-family clients (`clashmeta`, `mihomo`, `clashverge`, `clashnyanpasu`, `flclash`); the `shadowrocket` target swaps `RULE-SET` for the ruleset URLs and rewrites `NETWORK` to `PROTOCOL`; legacy `clash` and `stash` targets are untested — use `basic`–`streaming` or an inline custom preset there.
+
+### Shadowrocket CONF output
+
+The `shadowrocket` target emits Base64 share links by default; as soon as `rulePreset` is set (any preset picked in the UI), it switches to a Surge-compatible `.conf` profile with `[General]`, `[Proxy]` (node lines), `[Proxy Group]` (policy group lines) and `[Rule]` (rule lines). The syntax follows publicly documented Shadowrocket config samples and field notes:
+
+- `MATCH,<policy>` becomes `FINAL,<policy>`; `RULE-SET,<provider>,<policy>` becomes `RULE-SET,<provider url>,<policy>` (the `personal` preset keeps one line for the raw source and one for jsDelivr).
+- `GEOIP,LAN,<policy>` expands into seven private-range `IP-CIDR,<cidr>,<policy>,no-resolve` rules; `NETWORK,udp|tcp` inside logical rules becomes `PROTOCOL,UDP|TCP`; other rule types keep their order.
+- Group types `select` / `url-test` / `fallback` / `load-balance` are written as-is (`relay` falls back to `select`) with the emitted node and group names as members; `url-test` groups carry `url` / `interval` / `tolerance`.
+- Nodes without a Shadowrocket local node syntax (`SSR`, `VLESS Reality`, gRPC transports, TUIC v4 without uuid/password) are skipped and counted in the `# Skipped nodes:` header comment; unknown rule types are skipped and counted in `# Dropped rules:`. Keep using the default Base64 share links for such subscriptions.
 
 ## 🔌 API
 
@@ -304,7 +313,7 @@ curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexamp
 | `include` | Keep only nodes matching keywords, separated by `\|` |
 | `exclude` | Exclude nodes matching keywords, separated by `\|` |
 | `rename` | Rename rule, e.g. `old name->new name` |
-| `rulePreset` | `basic`, `standard`, `developer`, `gaming`, `streaming`, `personal`, or a custom preset id |
+| `rulePreset` | `basic`, `standard`, `developer`, `gaming`, `streaming`, `personal`, or a custom preset id. Applies to YAML targets and `shadowrocket`; `shadowrocket` emits a `.conf` profile when set and Base64 share links otherwise |
 
 ### Subscription merging
 

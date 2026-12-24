@@ -14,6 +14,9 @@ const MAX_NODES_PER_CHECK = 100
 const MIN_TIMEOUT_MS = 250
 const MAX_TIMEOUT_MS = 10000
 const MAX_CONCURRENT = 10
+// Online-node exports always use the standard preset, matching the previous
+// YAML behaviour; Shadowrocket therefore exports a CONF profile (.conf).
+const EXPORT_OPTIONS = { udp: true, skipCert: false, rulePreset: 'standard' }
 
 async function testNodeConnection(server, port, timeout = 5000) {
     try {
@@ -98,7 +101,7 @@ router.post('/check', async (req, res) => {
                 summary: { total: 0, online: 0, offline: 0, avgLatency: 0, minLatency: 0, maxLatency: 0 },
                 exportTarget,
                 exportConfig: '',
-                exportFileName: `online-nodes.${extensionForTarget(exportTarget)}`
+                exportFileName: `online-nodes.${extensionForTarget(exportTarget, EXPORT_OPTIONS)}`
             })
         }
 
@@ -139,7 +142,7 @@ router.post('/check', async (req, res) => {
             ? Math.round(onlineResults.reduce((sum, item) => sum + item.latency, 0) / onlineResults.length)
             : 0
         const exportConfig = onlineNodes.length
-            ? convertToTarget(onlineNodes, exportTarget, { udp: true, skipCert: false, rulePreset: 'standard' })
+            ? convertToTarget(onlineNodes, exportTarget, EXPORT_OPTIONS)
             : ''
 
         res.json({
@@ -154,7 +157,7 @@ router.post('/check', async (req, res) => {
             },
             exportTarget,
             exportConfig,
-            exportFileName: `online-nodes.${extensionForTarget(exportTarget)}`
+            exportFileName: `online-nodes.${extensionForTarget(exportTarget, EXPORT_OPTIONS)}`
         })
     } catch (error) {
         console.error('Health check error:', error)

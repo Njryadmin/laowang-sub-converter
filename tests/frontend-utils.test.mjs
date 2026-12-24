@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { outputInfoForTarget, supportsRulePreset } from '../shared/targets.js'
 import { apiErrorMessage } from '../src/utils/apiError.js'
 import { copyText } from '../src/utils/clipboard.js'
 import { downloadBlob } from '../src/utils/download.js'
@@ -139,7 +140,7 @@ const presetOptions = toRulePresetOptions([
     { id: 'my-rules', name: 'My Rules', description: 'custom preset' },
     { id: '', name: 'ignored' }
 ])
-assert.deepEqual(presetOptions.map(option => option.value), ['', 'personal', 'my-rules'])
+assert.deepEqual(presetOptions.map(option => option.value), ['basic', 'personal', 'my-rules'])
 assert.equal(presetOptions[0].label, '基础兼容规则')
 assert.equal(presetOptions[1].label, RULE_PRESET_LABELS.personal)
 assert.equal(presetOptions[2].label, 'My Rules')
@@ -147,6 +148,17 @@ assert.equal(toRulePresetOptions(null).length, FALLBACK_RULE_PRESETS.length)
 assert.equal(rulePresetLabel('basic', []), '基础兼容规则')
 assert.equal(rulePresetLabel('my-rules', presetOptions), 'My Rules')
 assert.equal(rulePresetLabel('unknown-id', presetOptions), 'unknown-id')
+
+// Rule presets are available to YAML targets and to Shadowrocket, which
+// switches from Base64 share links to a CONF profile when a preset is used.
+assert.equal(supportsRulePreset('clashmeta'), true)
+assert.equal(supportsRulePreset('shadowrocket'), true)
+assert.equal(supportsRulePreset('surge'), false)
+assert.equal(supportsRulePreset('singbox'), false)
+assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'standard' }).extension, 'conf')
+assert.equal(outputInfoForTarget('shadowrocket').extension, 'txt')
+assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'basic' }).format, 'conf')
+assert.equal(outputInfoForTarget('mihomo', { rulePreset: 'standard' }).format, 'yaml')
 
 const fetchedOptions = await loadRulePresetOptions(async () => ({
     ok: true,
@@ -165,5 +177,17 @@ for (const view of ['../src/components/AdvancedOptions.vue', '../src/views/Merge
 }
 const converterView = fs.readFileSync(new URL('../src/views/Converter.vue', import.meta.url), 'utf8')
 assert.match(converterView, /currentPresetLabel/, 'converter summary should show the preset label, not the raw id')
+assert.doesNotMatch(converterView, /format === 'yaml'/, 'converter should use the shared rule-preset capability check')
+for (const view of ['../src/views/Converter.vue', '../src/views/Merge.vue']) {
+    const source = fs.readFileSync(new URL(view, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /format === 'yaml'/, `${view} should not hardcode the YAML-only preset check`)
+    assert.match(source, /supportsRulePreset/, `${view} should import the shared supportsRulePreset helper`)
+}
+for (const view of ['../src/components/AdvancedOptions.vue', '../src/views/Merge.vue']) {
+    const source = fs.readFileSync(new URL(view, import.meta.url), 'utf8')
+    assert.match(source, /仅 YAML \/ Shadowrocket/, `${view} should mention Shadowrocket in the disabled hint`)
+}
+const resultPanel = fs.readFileSync(new URL('../src/components/ResultPanel.vue', import.meta.url), 'utf8')
+assert.match(resultPanel, /outputInfoForTarget/, 'ResultPanel should derive the download extension from the output format')
 
 console.log('frontend utility tests passed')

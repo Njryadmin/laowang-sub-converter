@@ -45,7 +45,7 @@
 
       <AdvancedOptions
         :model-value="advancedOptions"
-        :rule-preset-enabled="supportsRulePreset"
+        :rule-preset-enabled="rulePresetSupported"
         @update:model-value="updateAdvancedOptions"
       />
 
@@ -55,7 +55,7 @@
           <h2>输出任务</h2>
           <p>
             当前目标：<strong>{{ selectedClient }}</strong>，规则模板：
-            <strong>{{ supportsRulePreset ? currentPresetLabel : '不适用' }}</strong>
+            <strong>{{ rulePresetSupported ? currentPresetLabel : '不适用' }}</strong>
           </p>
         </div>
         <div class="action-buttons">
@@ -83,7 +83,7 @@ import { Loader2, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import ClientSelector from '../components/ClientSelector.vue'
 import AdvancedOptions from '../components/AdvancedOptions.vue'
 import ResultPanel from '../components/ResultPanel.vue'
-import { getTargetDefinition } from '../../shared/targets.js'
+import { supportsRulePreset } from '../../shared/targets.js'
 import { apiErrorMessage } from '../utils/apiError.js'
 import { FALLBACK_RULE_PRESETS, loadRulePresetOptions, rulePresetLabel, toRulePresetOptions } from '../utils/rulePresets.js'
 
@@ -105,7 +105,7 @@ const advancedOptions = reactive({
 })
 
 const canConvert = computed(() => subscriptionUrl.value.trim() && selectedClient.value)
-const supportsRulePreset = computed(() => getTargetDefinition(selectedClient.value)?.format === 'yaml')
+const rulePresetSupported = computed(() => supportsRulePreset(selectedClient.value))
 const rulePresetOptions = ref(toRulePresetOptions(FALLBACK_RULE_PRESETS))
 const currentPresetLabel = computed(() => rulePresetLabel(advancedOptions.rulePreset, rulePresetOptions.value))
 
@@ -142,7 +142,7 @@ const convertSubscription = async () => {
     if (advancedOptions.filter) params.append('include', advancedOptions.filter)
     if (advancedOptions.exclude) params.append('exclude', advancedOptions.exclude)
     if (advancedOptions.rename) params.append('rename', advancedOptions.rename)
-    if (supportsRulePreset.value && advancedOptions.rulePreset) {
+    if (rulePresetSupported.value && advancedOptions.rulePreset) {
       params.append('rulePreset', advancedOptions.rulePreset)
     }
 

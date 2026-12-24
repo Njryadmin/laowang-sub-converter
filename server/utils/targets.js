@@ -1,7 +1,8 @@
 import {
     TARGET_DEFINITIONS,
     getTargetDefinition,
-    normalizeTargetId
+    normalizeTargetId,
+    outputInfoForTarget
 } from '../../shared/targets.js'
 
 export const YAML_TARGETS = targetSet('yaml')
@@ -37,12 +38,12 @@ export function supportedNodeTypesForTarget(target) {
     return new Set(getTargetDefinition(target)?.nodeTypes || [])
 }
 
-export function contentTypeForTarget(target) {
-    return getTargetDefinition(target)?.contentType || 'text/plain; charset=utf-8'
+export function contentTypeForTarget(target, options = {}) {
+    return outputInfoForTarget(target, options).contentType || 'text/plain; charset=utf-8'
 }
 
-export function extensionForTarget(target) {
-    return getTargetDefinition(target)?.extension || 'txt'
+export function extensionForTarget(target, options = {}) {
+    return outputInfoForTarget(target, options).extension || 'txt'
 }
 
 function targetSet(format) {

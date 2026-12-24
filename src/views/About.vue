@@ -193,7 +193,7 @@ const apis = [
   { method: 'GET', path: '/api/shortlink/:code/stats', body: '读取单个短链接统计。' },
   { method: 'DELETE', path: '/api/shortlink/:code', body: '删除短链接。' },
   { method: 'GET', path: '/api/targets', body: '返回支持的目标客户端列表。' },
-  { method: 'GET', path: '/api/rules/presets', body: '返回可用的 YAML 规则模板。' },
+  { method: 'GET', path: '/api/rules/presets', body: '返回可用的分流规则模板（YAML 与 Shadowrocket）。' },
   { method: 'GET', path: '/api/health/ping', body: '检测单个公网节点的 TCP 连通性。' },
   { method: 'GET', path: '/healthz', body: '服务健康检查。' }
 ]
