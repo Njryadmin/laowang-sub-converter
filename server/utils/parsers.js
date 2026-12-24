@@ -745,7 +745,7 @@ export function addEmoji(name) {
 
     if (/^[\p{Regional_Indicator}\p{Emoji_Presentation}]/u.test(name)) return name
     for (const [keywords, emoji] of rules) {
-        if (keywords.some(key => new RegExp(key.length <= 3 ? `\\b${key}\\b` : key, 'i').test(name))) {
+        if (keywords.some(key => new RegExp(key.length <= 3 && /^[A-Za-z0-9]+$/.test(key) ? `\\b${key}\\b` : key, 'i').test(name))) {
             return `${emoji} ${name}`
         }
     }

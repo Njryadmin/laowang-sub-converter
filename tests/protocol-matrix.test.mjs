@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import yaml from 'js-yaml'
 import { TARGET_DEFINITIONS } from '../shared/targets.js'
-import { parseSubscription, base64 } from '../server/utils/parsers.js'
+import { parseSubscription, base64, addEmoji } from '../server/utils/parsers.js'
 import { convertToTarget } from '../server/utils/converters.js'
 import { dedupeNodes } from '../server/utils/nodes.js'
 
@@ -178,6 +178,16 @@ const singBoxNodes = parseSubscription(JSON.stringify({
 }))
 assert.equal(singBoxNodes[0]?.type, 'anytls')
 
+assert.equal(addEmoji('香港 01'), '🇭🇰 香港 01')
+assert.equal(addEmoji('香港01'), '🇭🇰 香港01')
+assert.equal(addEmoji('日本 02'), '🇯🇵 日本 02')
+assert.equal(addEmoji('新加坡 03'), '🇸🇬 新加坡 03')
+assert.equal(addEmoji('美国 05'), '🇺🇸 美国 05')
+assert.equal(addEmoji('Hong Kong 01'), '🇭🇰 Hong Kong 01')
+assert.equal(addEmoji('HK-01'), '🇭🇰 HK-01')
+assert.equal(addEmoji('Australia 08'), '🇦🇺 Australia 08')
+assert.equal(addEmoji('🇭🇰 香港 06'), '🇭🇰 香港 06')
+assert.equal(addEmoji('Unknown 09'), '🌐 Unknown 09')
 console.log(`protocol matrix passed (${TARGET_DEFINITIONS.length} targets)`)
 
 function assertUnique(values, label) {
