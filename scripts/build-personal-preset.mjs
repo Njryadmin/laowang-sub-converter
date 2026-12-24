@@ -26,8 +26,8 @@ if (!sourceRoot) {
 
 // Emoji prefix for every policy group; regional groups use their flag.
 const GROUP_EMOJI = {
-    Manual: '🖐️',
-    Final: '🐟',
+    Proxies: '🚀',
+    Auto: '♻️',
     Proxy: '🛰️',
     AI: '🤖',
     Telegram: '📲',

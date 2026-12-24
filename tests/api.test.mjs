@@ -256,13 +256,27 @@ async function main() {
         assert.deepEqual(hongKongGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
         const aiGroup = personalConfig['proxy-groups'].find(group => group.name === '🤖 AI')
         assert.ok(aiGroup.proxies.includes('Mock-SS'), 'includeAll selects should list nodes')
-        assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,🐟 Final')
+        assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,🚀 Proxies')
+        const proxiesGroup = personalConfig['proxy-groups'].find(group => group.name === '🚀 Proxies')
+        assert.equal(proxiesGroup.type, 'select')
+        assert.equal(proxiesGroup.proxies[0], '🇭🇰 HongKong', 'Proxies keeps HongKong as the default entry')
+        assert.ok(proxiesGroup.proxies.includes('♻️ Auto'), 'Proxies should offer the auto url-test group')
+        assert.ok(proxiesGroup.proxies.includes('DIRECT'), 'Proxies should allow DIRECT')
+        const autoGroup = personalConfig['proxy-groups'].find(group => group.name === '♻️ Auto')
+        assert.equal(autoGroup.type, 'url-test')
+        assert.equal(autoGroup.filter, undefined)
+        assert.deepEqual(autoGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
+        const gameGroup = personalConfig['proxy-groups'].find(group => group.name === '🎮 Game')
+        assert.equal(gameGroup.proxies[0], 'DIRECT', 'Game defaults to DIRECT')
+        assert.ok(gameGroup.proxies.includes('🚀 Proxies'))
         const personalGroupNames = personalConfig['proxy-groups'].map(group => group.name)
         assert.ok(
             personalGroupNames.every(name => /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u.test(name)),
             'every personal group should start with an emoji or flag'
         )
         assert.ok(personalGroupNames.includes('🇺🇸 United States'), 'regional groups should use flag emoji')
+        assert.ok(!personalGroupNames.includes('🖐️ Manual'), 'Manual group was removed')
+        assert.ok(!personalGroupNames.includes('🐟 Final'), 'Final was renamed to Proxies')
         for (const rule of personalConfig.rules) {
             const policy = rule.split(',').pop().trim()
             if (rule.startsWith('AND,')) continue

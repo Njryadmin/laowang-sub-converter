@@ -58,7 +58,7 @@
 
 相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加了自定义分流规则模板能力：
 
-- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🖐️ Manual / 🐟 Final / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，以及 🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、35 条规则）。
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🚀 Proxies / ♻️ Auto / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，以及 🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、35 条规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，聚合六个地区组并提供 `♻️ Auto` 全部节点自动测速（默认入口为 🇭🇰 HongKong）；`🎮 Game` 的默认项为 `DIRECT`。
 - **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 是可直接改用的示例。
 - **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀），模板可声明 `ruleProviders` 输出为 `rule-providers`。
 - **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉改为从 `/api/rules/presets` 加载，自定义模板显示自身名称。

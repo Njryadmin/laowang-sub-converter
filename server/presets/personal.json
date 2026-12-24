@@ -5,17 +5,7 @@
       "description": "Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。",
       "groups": [
         {
-          "name": "🖐️ Manual",
-          "type": "select",
-          "includeAll": true,
-          "proxies": [
-            "🐟 Final",
-            "🛰️ Proxy",
-            "DIRECT"
-          ]
-        },
-        {
-          "name": "🐟 Final",
+          "name": "🚀 Proxies",
           "type": "select",
           "includeAll": true,
           "proxies": [
@@ -25,15 +15,24 @@
             "🇸🇬 Singapore",
             "🇺🇸 United States",
             "🇰🇷 Korea",
+            "♻️ Auto",
             "DIRECT"
           ]
+        },
+        {
+          "name": "♻️ Auto",
+          "type": "url-test",
+          "includeAll": true,
+          "url": "http://1.1.1.1/generate_204",
+          "interval": 300,
+          "tolerance": 50
         },
         {
           "name": "🛰️ Proxy",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -48,7 +47,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇺🇸 United States",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -60,7 +59,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"
@@ -71,7 +70,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -84,7 +83,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -96,7 +95,8 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "DIRECT",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -108,7 +108,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇺🇸 United States",
             "🇭🇰 HongKong",
             "🇯🇵 Japan"
@@ -119,7 +119,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -132,7 +132,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -144,7 +144,7 @@
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "🐟 Final",
+            "🚀 Proxies",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"
@@ -492,7 +492,7 @@
         "RULE-SET,cnip-cdn,DIRECT",
         "GEOIP,CN,DIRECT",
         "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
-        "MATCH,🐟 Final"
+        "MATCH,🚀 Proxies"
       ]
     }
   }
