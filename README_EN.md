@@ -59,9 +59,9 @@ A self-hosted subscription conversion, merging, health-check and distribution pl
 
 Compared with upstream [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter), this fork adds custom rule preset support:
 
-- **Personal rule preset `personal`**: generated from [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) (`config/policy.json` and `dist/mihomo/profile.yaml`), reproducing its groups and rule order (🚀 Proxies / ♻️ Auto / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple; six regional url-test filter groups 🇭🇰 HongKong, 🇹🇼 Taiwan, 🇯🇵 Japan, 🇸🇬 Singapore, 🇺🇸 United States and 🇰🇷 Korea; plus three extra url-test filter groups 🌐 Other, 🏠 HomeBroadband, 💰 LowRate and the 🔌 NonstandardPort select group). It emits `rule-providers` + `RULE-SET` with the full rule lists from both the raw and jsDelivr sources (32 rule providers, 38 rules, ending with three `DST-PORT` non-standard-port rules). `🚀 Proxies` is the `MATCH` fallback: it aggregates the six regional groups and the three extra groups and offers `♻️ Auto` (url-test across all nodes), with 🇭🇰 HongKong as the default entry; the ten service/fallback groups all offer `♻️ Auto` right after `🚀 Proxies`, and `🎮 Game` defaults to `DIRECT`; `🔌 NonstandardPort` defaults to `DIRECT` and can be switched to `🚀 Proxies`.
+- **Personal rule preset `personal`**: generated from [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) (`config/policy.json` and `dist/mihomo/profile.yaml`), reproducing its groups and rule order (🚀 Proxies / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple; six regional url-test filter groups 🇭🇰 HongKong, 🇹🇼 Taiwan, 🇯🇵 Japan, 🇸🇬 Singapore, 🇺🇸 United States and 🇰🇷 Korea; plus three extra url-test filter groups 🌐 Other, 🏠 HomeBroadband, 💰 LowRate and the 🔌 NonstandardPort select group). It emits `rule-providers` + `RULE-SET` with the full rule lists from both the raw and jsDelivr sources (32 rule providers, 38 rules, ending with three `DST-PORT` non-standard-port rules). `🚀 Proxies` is the `MATCH` fallback: it aggregates the six regional groups and the three extra groups, with 🇭🇰 HongKong as the default entry; the ten service/fallback groups list `🚀 Proxies` followed by their preferred regional groups, and `🎮 Game` defaults to `DIRECT`; `🔌 NonstandardPort` defaults to `DIRECT` and can be switched to `🚀 Proxies`. The preset declares `nodeFilter`, which drops airport info pseudo-nodes (官网 / 客服邮箱 / 剩余流量 / 套餐到期 …) before conversion; a filter group with no matching node is omitted together with every reference to it instead of falling back to every node.
 - **Custom preset mounting**: drop a JSON preset file at `${DATA_DIR}/rules.json` (or the path in `RULES_FILE`) to add or override presets; changes apply on the next request with no image rebuild. `rules.example.json` in the repo root is a ready-to-edit example.
-- **Extended group support**: groups accept `includeAll` (append every node) and `filter` (regex on node names, with the `(?i)` prefix supported); presets may declare `ruleProviders` to emit `rule-providers`.
+- **Extended group support**: groups accept `includeAll` (append every node) and `filter` (regex on node names, with the `(?i)` prefix supported; a filter group with no match is omitted and its references are pruned); presets may declare `nodeFilter` (regex on node names applied before conversion to drop unwanted entries) and `ruleProviders` to emit `rule-providers`.
 - **Dynamic preset dropdowns**: the “分流规则模板” selectors on the converter and merge pages load from `/api/rules/presets`, and custom presets show their own names.
 - **Regeneration script**: `node scripts/build-personal-preset.mjs ../personal-rules` regenerates `server/presets/personal.json` after personal-rules changes.
 - **Dedicated GHCR image**: pushing `main` builds `ghcr.io/njryadmin/laowang-sub-converter:latest` (linux/amd64 + linux/arm64) via GitHub Actions.
@@ -332,6 +332,7 @@ curl http://127.0.0.1:3000/api/rules/presets
     "my-rules": {
       "name": "My preset",
       "description": "Shown as a tooltip in the preset selector",
+      "nodeFilter": "^(?!.*(官网|剩余流量|到期)).*$",
       "groups": [
         { "name": "🚀 节点选择", "type": "select", "proxies": ["♻️ 自动选择", "DIRECT"], "includeAll": true },
         { "name": "♻️ 自动选择", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
@@ -348,7 +349,8 @@ curl http://127.0.0.1:3000/api/rules/presets
 
 - `groups[].type`: `select`, `url-test`, `fallback`, `load-balance` or `relay`; `url-test` / `fallback` / `load-balance` groups automatically include every node.
 - `groups[].includeAll`: when `true`, append all node names to the group's `proxies`.
-- `groups[].filter`: keep only nodes whose name matches the regex (the `(?i)` prefix is supported); if nothing matches the group falls back to all nodes so it is never empty.
+- `groups[].filter`: keep only nodes whose name matches the regex (the `(?i)` prefix is supported); a group with no matching node is omitted, every reference to it is pruned from other groups' `proxies`, and rules pointing at it are dropped — no all-node fallback, no empty group, no dangling name.
+- `nodeFilter` (optional): regex on node names (the `(?i)` prefix is supported) applied before conversion; non-matching nodes are dropped from `proxies` and from every group, which is how airport info pseudo-nodes are removed. Ignored if nothing survives the filter.
 - `ruleProviders` (optional): emitted as `rule-providers` for `RULE-SET,<name>,<policy>` rules; only mihomo / Clash.Meta style clients understand these.
 - `rules`: rule strings, in matching order.
 - Preset ids (the keys of `presets`) may only contain letters, digits, `_` and `-`, must start with a letter or digit, and are limited to 32 characters; other ids are skipped.
@@ -359,6 +361,8 @@ The `personal` preset is generated from `Njryadmin/personal-rules` (`config/poli
 ```bash
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
+
+The preset's `nodeFilter` mirrors the exclusion list of `proxy-providers.Subscribe.filter` in personal-rules `scripts/sync.ps1` (airport info pseudo-nodes such as 官网 / 客服邮箱 / 剩余流量 / 套餐到期).
 
 It relies on `RULE-SET`, `AND,((NETWORK,udp),(DST-PORT,443)),REJECT` and three `DST-PORT` non-standard-port rules (`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`), and is intended for mihomo-family targets (`clashmeta`, `mihomo`, `clashverge`, `clashnyanpasu`, `flclash`); legacy `clash` and `stash` targets are untested, use `basic`–`streaming` or an inline custom preset there.
 

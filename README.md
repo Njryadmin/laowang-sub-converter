@@ -58,9 +58,9 @@
 
 相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加了自定义分流规则模板能力：
 
-- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🚀 Proxies / ♻️ Auto / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组，以及 🌐 Other、🏠 HomeBroadband、💰 LowRate 三个补充 url-test 过滤组和 🔌 NonstandardPort 非标端口 select 组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、38 条规则，末段含 3 条 `DST-PORT` 非标端口规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，聚合六个地区组与三个补充组并提供 `♻️ Auto` 全部节点自动测速（默认入口为 🇭🇰 HongKong）；10 个业务/兜底组在 `🚀 Proxies` 之后都提供 `♻️ Auto`，`🎮 Game` 的默认项为 `DIRECT`；`🔌 NonstandardPort` 默认 `DIRECT`，可切到 `🚀 Proxies`。
+- **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成策略组与规则顺序（🚀 Proxies / 🛰️ Proxy / 🤖 AI / 📲 Telegram / 🎥 Streaming / 💬 Social / 🎮 Game / 💳 Payment / 🔍 Google / 🪟 Microsoft / 🍎 Apple，🇭🇰 HongKong、🇹🇼 Taiwan、🇯🇵 Japan、🇸🇬 Singapore、🇺🇸 United States、🇰🇷 Korea 六个地区 url-test 过滤组，以及 🌐 Other、🏠 HomeBroadband、💰 LowRate 三个补充 url-test 过滤组和 🔌 NonstandardPort 非标端口 select 组），输出 `rule-providers` + `RULE-SET`，规则集为 raw + jsDelivr 双源的完整清单（32 个 rule-provider、38 条规则，末段含 3 条 `DST-PORT` 非标端口规则）。`🚀 Proxies` 是 `MATCH` 的最终出口，聚合六个地区组与三个补充组（默认入口为 🇭🇰 HongKong）；10 个业务/兜底组的候选项为 `🚀 Proxies` → 各首选地区组，`🎮 Game` 的默认项为 `DIRECT`；`🔌 NonstandardPort` 默认 `DIRECT`，可切到 `🚀 Proxies`。预设带 `nodeFilter`，转换前先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）；filter 组没有匹配节点时不会回退成全部节点，而是整组省略并自动清理其它组候选里的引用。
 - **自定义模板挂载**：把 JSON 模板放到 `${DATA_DIR}/rules.json`（或 `RULES_FILE` 指定路径）即可新增或覆盖模板，修改后下一次请求生效，Docker 无需重建镜像；仓库根目录的 `rules.example.json` 是可直接改用的示例。
-- **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀），模板可声明 `ruleProviders` 输出为 `rule-providers`。
+- **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（按节点名正则筛选，支持 `(?i)` 前缀；无匹配时整组省略并清理引用），模板可声明 `nodeFilter`（转换前按节点名正则剔除不需要的条目）与 `ruleProviders`（输出为 `rule-providers`）。
 - **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉改为从 `/api/rules/presets` 加载，自定义模板显示自身名称。
 - **模板再生成脚本**：`node scripts/build-personal-preset.mjs ../personal-rules` 可在 personal-rules 更新后重新生成 `server/presets/personal.json`。
 - **独立 GHCR 镜像**：推送 `main` 由 GitHub Actions 构建 `ghcr.io/njryadmin/laowang-sub-converter:latest`（linux/amd64 + linux/arm64）。
@@ -388,6 +388,7 @@ curl http://127.0.0.1:3000/api/rules/presets
     "my-rules": {
       "name": "我的分流模板",
       "description": "显示在下拉框提示中的说明",
+      "nodeFilter": "^(?!.*(官网|剩余流量|到期)).*$",
       "groups": [
         { "name": "🚀 节点选择", "type": "select", "proxies": ["♻️ 自动选择", "DIRECT"], "includeAll": true },
         { "name": "♻️ 自动选择", "type": "url-test", "url": "http://www.gstatic.com/generate_204", "interval": 300 },
@@ -406,7 +407,8 @@ curl http://127.0.0.1:3000/api/rules/presets
 
 - `groups[].type`：`select`、`url-test`、`fallback`、`load-balance`、`relay`；`url-test` / `fallback` / `load-balance` 会自动纳入全部节点。
 - `groups[].includeAll`：`true` 时把全部节点追加到该策略组的 `proxies`。
-- `groups[].filter`：按节点名正则筛选组内节点（支持 `(?i)` 忽略大小写前缀）；没有匹配节点时回退为全部节点，避免生成空策略组。
+- `groups[].filter`：按节点名正则筛选组内节点（支持 `(?i)` 忽略大小写前缀）；没有匹配节点时该组会被省略，并从其它组的 `proxies` 候选中剔除，不会用全部节点兜底，也不会留下空组或悬空引用；引用被省略组的规则同样会被丢弃。
+- `nodeFilter`（可选）：转换前按节点名正则筛选一次（支持 `(?i)`），不匹配的节点既不进 `proxies` 也不进任何策略组，用于剔除订阅里的信息类伪节点；若全部节点都不匹配则忽略该过滤。
 - `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 规则引用，仅 mihomo / Clash.Meta 等客户端可解析。
 - `rules`：规则字符串数组，顺序即匹配顺序。
 - 模板 id（`presets` 的键）只能由字母、数字、`_`、`-` 组成，以字母或数字开头，最长 32 个字符；不符合的模板会被跳过。
@@ -417,6 +419,8 @@ curl http://127.0.0.1:3000/api/rules/presets
 ```bash
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
+
+预设里的 `nodeFilter` 与 personal-rules `scripts/sync.ps1` 中 `proxy-providers.Subscribe.filter` 的排除词保持一致（官网/客服邮箱/剩余流量/套餐到期等机场信息伪节点）。
 
 它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），仅适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标；旧版 `clash` 与 `stash` 未验证，请使用 `basic`～`streaming` 或自建内联规则模板。
 

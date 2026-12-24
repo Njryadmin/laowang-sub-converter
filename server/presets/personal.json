@@ -2,7 +2,8 @@
   "presets": {
     "personal": {
       "name": "个人规则（全量规则集）",
-      "description": "Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。",
+      "description": "Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端；nodeFilter 会先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）。",
+      "nodeFilter": "^(?!.*(DIRECT|直接连接|群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|地址|频道|无法|说明|提示|特别|访问|支持|教程|关注|更新|作者|加入|剩余|重置|套餐|USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Author|Traffic|GB|Expire)).*$",
       "groups": [
         {
           "name": "🚀 Proxies",
@@ -18,17 +19,8 @@
             "🌐 Other",
             "🏠 HomeBroadband",
             "💰 LowRate",
-            "♻️ Auto",
             "DIRECT"
           ]
-        },
-        {
-          "name": "♻️ Auto",
-          "type": "url-test",
-          "includeAll": true,
-          "url": "http://1.1.1.1/generate_204",
-          "interval": 300,
-          "tolerance": 50
         },
         {
           "name": "🛰️ Proxy",
@@ -36,7 +28,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -52,7 +43,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇺🇸 United States",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -65,7 +55,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"
@@ -77,7 +66,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -91,7 +79,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -105,7 +92,6 @@
           "proxies": [
             "DIRECT",
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -118,7 +104,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇺🇸 United States",
             "🇭🇰 HongKong",
             "🇯🇵 Japan"
@@ -130,7 +115,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇹🇼 Taiwan",
             "🇯🇵 Japan",
@@ -144,7 +128,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore",
@@ -157,7 +140,6 @@
           "includeAll": true,
           "proxies": [
             "🚀 Proxies",
-            "♻️ Auto",
             "🇭🇰 HongKong",
             "🇯🇵 Japan",
             "🇸🇬 Singapore"

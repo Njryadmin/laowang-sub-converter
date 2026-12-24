@@ -183,12 +183,19 @@ export const rulePresets = {
 //     }
 //   }
 //
+// Preset-level extension:
+//   nodeFilter  - regex on node names applied before conversion: nodes that do
+//                 not match are dropped from `proxies` and from every group
+//                 (e.g. `^(?!.*(官网|剩余流量|到期)).*$` strips airport info
+//                 pseudo-nodes). Ignored when nothing survives the filter.
+//
 // Group extensions handled by applyRulePreset (stripped from the YAML output):
 //   includeAll  - append every node name to the group (like mihomo include-all)
 //   filter      - keep only node names matching the regex; `(?i)` prefix is
-//                 translated to the JS `i` flag. If nothing matches, the group
-//                 falls back to all nodes so clients never receive an empty group.
-// url-test / fallback / load-balance groups always receive every node name.
+//                 translated to the JS `i` flag. A filter group that matches
+//                 nothing is omitted together with every reference to it, so
+//                 clients never receive an empty group or a dangling name.
+// url-test / fallback / load-balance groups without a filter receive every node name.
 //
 // Rules, rule providers and group references are validated when a file loads:
 // entries that reference unknown groups, policies or rule-providers are dropped
@@ -373,6 +380,10 @@ function sanitizePreset(id, raw, source) {
         groups,
         rules
     }
+    if (typeof raw.nodeFilter === 'string' && raw.nodeFilter.trim()) {
+        if (parseRegex(raw.nodeFilter)) preset.nodeFilter = raw.nodeFilter.trim()
+        else warn(`preset "${label}": invalid nodeFilter regex, ignored`)
+    }
     if (ruleProviders) preset.ruleProviders = ruleProviders
     return preset
 }
@@ -452,11 +463,25 @@ export function getRulePreset(presetId) {
     return presets[presetId] || presets.basic || rulePresets.basic
 }
 
-function filterNodes(names, pattern) {
+function matchNodes(names, pattern) {
     const regex = parseRegex(pattern)
-    if (!regex) return names
-    const matched = names.filter(name => regex.test(name))
-    return matched.length ? matched : names
+    if (!regex) return []
+    return names.filter(name => regex.test(name))
+}
+
+// Preset-level node filter: nodes that do not match `nodeFilter` are dropped
+// before conversion, so pseudo-nodes such as "官网：…" / "剩余流量：… GB" never
+// reach `proxies` or any group. Falls back to the original list if nothing matches.
+export function filterPresetNodes(nodes, presetId = 'basic') {
+    const preset = getRulePreset(presetId)
+    const regex = parseRegex(preset.nodeFilter || '')
+    if (!regex) return nodes
+    const kept = nodes.filter(node => regex.test(nodeName(node)))
+    return kept.length ? kept : nodes
+}
+
+function nodeName(node) {
+    return typeof node === 'string' ? node : String(node?.name || '')
 }
 
 export function applyRulePreset(nodeNames, presetId = 'basic') {
@@ -466,27 +491,59 @@ export function applyRulePreset(nodeNames, presetId = 'basic') {
             .filter(Boolean)
         : []
     const preset = getRulePreset(presetId)
-    const groups = preset.groups.map(group => {
+    const omitted = new Set()
+    const groups = []
+    for (const group of preset.groups) {
         const { includeAll, filter, ...rest } = group
         const explicit = Array.isArray(group.proxies) ? group.proxies : []
         let nodeProxies = []
         if (typeof filter === 'string' && filter.trim()) {
-            nodeProxies = filterNodes(names, filter)
+            nodeProxies = matchNodes(names, filter)
         } else if (AUTO_GROUP_TYPES.has(group.type)) {
             nodeProxies = names
         } else if (includeAll === true || group.name === GROUPS.select) {
             nodeProxies = names
         }
-
-        return {
-            ...rest,
-            proxies: [...new Set([...explicit, ...nodeProxies])].filter(Boolean)
+        const proxies = [...new Set([...explicit, ...nodeProxies])].filter(Boolean)
+        if (!proxies.length) {
+            omitted.add(group.name)
+            continue
         }
+        groups.push({ ...rest, proxies })
+    }
+
+    // Drop references to omitted groups (repeat until stable) and omit any
+    // group that ends up empty as a result.
+    let changed = true
+    while (changed) {
+        changed = false
+        for (let i = groups.length - 1; i >= 0; i--) {
+            const group = groups[i]
+            const kept = group.proxies.filter(name => !omitted.has(name))
+            if (kept.length !== group.proxies.length) {
+                group.proxies = kept
+                changed = true
+            }
+            if (!group.proxies.length) {
+                omitted.add(group.name)
+                groups.splice(i, 1)
+                changed = true
+            }
+        }
+    }
+
+    const groupNames = new Set(groups.map(group => group.name))
+    const allowed = new Set([...BUILTIN_POLICIES, ...groupNames])
+    const rules = preset.rules.filter(rule => {
+        const target = extractPolicyTarget(rule)
+        if (!target || allowed.has(target)) return true
+        warn(`preset "${presetId}": drop rule "${rule}" (group "${target}" was omitted)`)
+        return false
     })
 
     const result = {
         proxyGroups: groups,
-        rules: preset.rules
+        rules
     }
     if (preset.ruleProviders && Object.keys(preset.ruleProviders).length) {
         result.ruleProviders = preset.ruleProviders

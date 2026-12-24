@@ -1,5 +1,5 @@
 import yaml from 'js-yaml'
-import { applyRulePreset } from './rules.js'
+import { applyRulePreset, filterPresetNodes } from './rules.js'
 import { base64 } from './parsers.js'
 import {
     BASE64_TARGETS,
@@ -29,10 +29,11 @@ export function convertToTarget(nodes, target, options = {}) {
 }
 
 function convertToClash(nodes, options, target) {
-    const proxies = nodes.map(node => toClashProxy(node, options, target)).filter(Boolean)
+    const presetId = options.rulePreset || 'basic'
+    const keptNodes = filterPresetNodes(nodes, presetId)
+    const proxies = keptNodes.map(node => toClashProxy(node, options, target)).filter(Boolean)
     if (!proxies.length) return ''
     const names = proxies.map(proxy => proxy.name)
-    const presetId = options.rulePreset || 'basic'
     const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
     const config = {
         proxies,

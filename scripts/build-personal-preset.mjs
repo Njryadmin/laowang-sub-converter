@@ -18,6 +18,11 @@ const REPO = 'Njryadmin/personal-rules'
 const BRANCH = 'main'
 const HEALTH_URL = 'http://1.1.1.1/generate_204'
 
+// Node-level exclusion, kept in sync with proxy-providers.Subscribe.filter in
+// personal-rules scripts/sync.ps1: airport info pseudo-nodes such as
+// "🌐 官网：…" / "🌐 剩余流量：… GB" / "🌐 套餐到期：…" are dropped before conversion.
+const NODE_FILTER = '^(?!.*(DIRECT|直接连接|群|邀请|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|地址|频道|无法|说明|提示|特别|访问|支持|教程|关注|更新|作者|加入|剩余|重置|套餐|USE|USED|TOTAL|EXPIRE|EMAIL|Panel|Channel|Author|Traffic|GB|Expire)).*$'
+
 const sourceRoot = process.argv[2]
 if (!sourceRoot) {
     console.error('Usage: node scripts/build-personal-preset.mjs <path-to-personal-rules>')
@@ -27,7 +32,6 @@ if (!sourceRoot) {
 // Emoji prefix for every policy group; regional groups use their flag.
 const GROUP_EMOJI = {
     Proxies: '🚀',
-    Auto: '♻️',
     Proxy: '🛰️',
     AI: '🤖',
     Telegram: '📲',
@@ -104,7 +108,8 @@ for (const rule of policy.rules || []) {
 const presets = {
     personal: {
         name: '个人规则（全量规则集）',
-        description: 'Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。',
+        description: 'Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端；nodeFilter 会先剔除订阅里的信息类伪节点（官网/客服邮箱/剩余流量/套餐到期等）。',
+        nodeFilter: NODE_FILTER,
         groups,
         ruleProviders,
         rules
