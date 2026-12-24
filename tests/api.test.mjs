@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import yaml from 'js-yaml'
+import { applyRulePreset } from '../server/utils/rules.js'
 
 const b64 = value => Buffer.from(value).toString('base64')
 
@@ -69,6 +70,11 @@ async function waitForBackend(port, timeoutMs = 15000) {
 }
 
 async function main() {
+    const streamingGroups = applyRulePreset(['node-1'], 'streaming').proxyGroups.map(group => group.name)
+    for (const expected of ['🎬 Netflix', '🏰 Disney+', '📺 YouTube', '🎵 Spotify']) {
+        assert.ok(streamingGroups.includes(expected), `streaming preset should expose emoji group ${expected}`)
+    }
+
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'laowang-api-test-'))
     const onlineA = await createTcpNode()
     const onlineB = await createTcpNode()
@@ -244,13 +250,27 @@ async function main() {
         assert.equal(personalConfig['rule-providers'].cn.format, 'text')
         assert.equal(personalConfig['rule-providers'].cn.behavior, 'classical')
         assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
-        const hongKongGroup = personalConfig['proxy-groups'].find(group => group.name === 'HongKong')
+        const hongKongGroup = personalConfig['proxy-groups'].find(group => group.name === '🇭🇰 HongKong')
         assert.equal(hongKongGroup.type, 'url-test')
         assert.equal(hongKongGroup.filter, undefined)
         assert.deepEqual(hongKongGroup.proxies, ['Mock-SS', 'Mock-VMess', 'Mock-AnyTLS'])
-        const aiGroup = personalConfig['proxy-groups'].find(group => group.name === 'AI')
+        const aiGroup = personalConfig['proxy-groups'].find(group => group.name === '🤖 AI')
         assert.ok(aiGroup.proxies.includes('Mock-SS'), 'includeAll selects should list nodes')
-        assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,Final')
+        assert.equal(personalConfig.rules[personalConfig.rules.length - 1], 'MATCH,🐟 Final')
+        const personalGroupNames = personalConfig['proxy-groups'].map(group => group.name)
+        assert.ok(
+            personalGroupNames.every(name => /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u.test(name)),
+            'every personal group should start with an emoji or flag'
+        )
+        assert.ok(personalGroupNames.includes('🇺🇸 United States'), 'regional groups should use flag emoji')
+        for (const rule of personalConfig.rules) {
+            const policy = rule.split(',').pop().trim()
+            if (rule.startsWith('AND,')) continue
+            assert.ok(
+                ['DIRECT', 'REJECT'].includes(policy) || personalGroupNames.includes(policy),
+                `rule policy should reference an existing emoji group: ${rule}`
+            )
+        }
 
         // A malformed custom file must never break preset listing or conversion.
         await new Promise(resolve => setTimeout(resolve, 25))

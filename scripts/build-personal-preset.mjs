@@ -24,11 +24,38 @@ if (!sourceRoot) {
     process.exit(1)
 }
 
+// Emoji prefix for every policy group; regional groups use their flag.
+const GROUP_EMOJI = {
+    Manual: '🖐️',
+    Final: '🐟',
+    Proxy: '🛰️',
+    AI: '🤖',
+    Telegram: '📲',
+    Streaming: '🎥',
+    Social: '💬',
+    Game: '🎮',
+    Payment: '💳',
+    Google: '🔍',
+    Microsoft: '🪟',
+    Apple: '🍎',
+    HongKong: '🇭🇰',
+    Taiwan: '🇹🇼',
+    Japan: '🇯🇵',
+    Singapore: '🇸🇬',
+    'United States': '🇺🇸',
+    Korea: '🇰🇷'
+}
+
+const displayName = name => (GROUP_EMOJI[name] ? `${GROUP_EMOJI[name]} ${name}` : name)
+
+// Rewrite the trailing policy token of a raw rule (e.g. `MATCH,Final`) to its emoji name.
+const renameRawRule = rule => rule.replace(/,([^,]+)$/, (match, policy) => `,${displayName(policy.trim())}`)
+
 const policyFile = path.join(sourceRoot, 'config', 'policy.json')
 const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'))
 
 const groups = Object.entries(policy.groups || {}).map(([name, group]) => {
-    const item = { name, type: group.type || 'select' }
+    const item = { name: displayName(name), type: group.type || 'select' }
     if (group.includeAll) item.includeAll = true
     if (group.type === 'url-test') {
         if (group.filter) item.filter = group.filter
@@ -36,7 +63,7 @@ const groups = Object.entries(policy.groups || {}).map(([name, group]) => {
         item.interval = 300
         item.tolerance = 50
     } else {
-        item.proxies = Array.isArray(group.proxies) ? [...group.proxies] : []
+        item.proxies = Array.isArray(group.proxies) ? group.proxies.map(displayName) : []
     }
     return item
 })
@@ -50,7 +77,7 @@ const rules = []
 for (const rule of policy.rules || []) {
     if (rule.provider) {
         const name = rule.provider
-        const policyName = rule.policy
+        const policyName = displayName(rule.policy)
         for (const variant of [name, `${name}-cdn`]) {
             const cdn = variant !== name
             ruleProviders[variant] = {
@@ -64,9 +91,9 @@ for (const rule of policy.rules || []) {
             rules.push(`RULE-SET,${variant},${policyName}`)
         }
     } else if (rule.geoip) {
-        rules.push(`GEOIP,${rule.geoip},${rule.policy}`)
+        rules.push(`GEOIP,${rule.geoip},${displayName(rule.policy)}`)
     } else if (rule.raw) {
-        rules.push(rule.raw)
+        rules.push(renameRawRule(rule.raw))
     }
 }
 

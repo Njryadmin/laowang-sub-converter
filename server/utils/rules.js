@@ -16,10 +16,10 @@ const GROUPS = {
     ai: '🤖 AI 服务',
     dev: '💻 开发工具',
     game: '🎮 游戏平台',
-    netflix: 'Netflix',
-    disney: 'Disney+',
-    youtube: 'YouTube',
-    spotify: 'Spotify'
+    netflix: '🎬 Netflix',
+    disney: '🏰 Disney+',
+    youtube: '📺 YouTube',
+    spotify: '🎵 Spotify'
 }
 
 export const rulePresets = {

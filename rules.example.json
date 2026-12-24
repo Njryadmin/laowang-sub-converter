@@ -25,25 +25,25 @@
           "tolerance": 50
         },
         {
-          "name": "AI",
+          "name": "🤖 AI",
           "type": "select",
           "proxies": ["🚀 节点选择", "♻️ 自动选择"]
         },
         {
-          "name": "Final",
+          "name": "🐟 Final",
           "type": "select",
           "proxies": ["🚀 节点选择", "DIRECT"],
           "includeAll": true
         }
       ],
       "rules": [
-        "DOMAIN-SUFFIX,openai.com,AI",
-        "DOMAIN-SUFFIX,chatgpt.com,AI",
-        "DOMAIN-SUFFIX,anthropic.com,AI",
-        "DOMAIN-SUFFIX,claude.ai,AI",
+        "DOMAIN-SUFFIX,openai.com,🤖 AI",
+        "DOMAIN-SUFFIX,chatgpt.com,🤖 AI",
+        "DOMAIN-SUFFIX,anthropic.com,🤖 AI",
+        "DOMAIN-SUFFIX,claude.ai,🤖 AI",
         "DOMAIN-SUFFIX,cn,DIRECT",
         "GEOIP,CN,DIRECT",
-        "MATCH,Final"
+        "MATCH,🐟 Final"
       ]
     }
   }

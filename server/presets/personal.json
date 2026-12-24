@@ -5,153 +5,153 @@
       "description": "Njryadmin/personal-rules 分组与规则顺序：RULE-SET 引用远端规则集（raw + jsDelivr 双源），需 mihomo / Clash.Meta 等支持 rule-providers 的客户端。",
       "groups": [
         {
-          "name": "Manual",
+          "name": "🖐️ Manual",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "Proxy",
+            "🐟 Final",
+            "🛰️ Proxy",
             "DIRECT"
           ]
         },
         {
-          "name": "Final",
+          "name": "🐟 Final",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "HongKong",
-            "Taiwan",
-            "Japan",
-            "Singapore",
-            "United States",
-            "Korea",
+            "🇭🇰 HongKong",
+            "🇹🇼 Taiwan",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States",
+            "🇰🇷 Korea",
             "DIRECT"
           ]
         },
         {
-          "name": "Proxy",
+          "name": "🛰️ Proxy",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Taiwan",
-            "Japan",
-            "Singapore",
-            "United States",
-            "Korea",
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇹🇼 Taiwan",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States",
+            "🇰🇷 Korea",
             "DIRECT"
           ]
         },
         {
-          "name": "AI",
+          "name": "🤖 AI",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "United States",
-            "Japan",
-            "Singapore",
-            "HongKong"
+            "🐟 Final",
+            "🇺🇸 United States",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇭🇰 HongKong"
           ]
         },
         {
-          "name": "Telegram",
+          "name": "📲 Telegram",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Japan",
-            "Singapore"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore"
           ]
         },
         {
-          "name": "Streaming",
+          "name": "🎥 Streaming",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Taiwan",
-            "Japan",
-            "Singapore",
-            "United States"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇹🇼 Taiwan",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States"
           ]
         },
         {
-          "name": "Social",
+          "name": "💬 Social",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Japan",
-            "Singapore",
-            "United States"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States"
           ]
         },
         {
-          "name": "Game",
+          "name": "🎮 Game",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Japan",
-            "Singapore",
-            "United States"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States"
           ]
         },
         {
-          "name": "Payment",
+          "name": "💳 Payment",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "United States",
-            "HongKong",
-            "Japan"
+            "🐟 Final",
+            "🇺🇸 United States",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan"
           ]
         },
         {
-          "name": "Google",
+          "name": "🔍 Google",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Taiwan",
-            "Japan",
-            "Singapore",
-            "United States"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇹🇼 Taiwan",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States"
           ]
         },
         {
-          "name": "Microsoft",
+          "name": "🪟 Microsoft",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Japan",
-            "Singapore",
-            "United States"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore",
+            "🇺🇸 United States"
           ]
         },
         {
-          "name": "Apple",
+          "name": "🍎 Apple",
           "type": "select",
           "includeAll": true,
           "proxies": [
-            "Final",
-            "HongKong",
-            "Japan",
-            "Singapore"
+            "🐟 Final",
+            "🇭🇰 HongKong",
+            "🇯🇵 Japan",
+            "🇸🇬 Singapore"
           ]
         },
         {
-          "name": "HongKong",
+          "name": "🇭🇰 HongKong",
           "type": "url-test",
           "filter": "(?i)🇭🇰|香港|\\b(HK|Hong ?Kong)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -159,7 +159,7 @@
           "tolerance": 50
         },
         {
-          "name": "Taiwan",
+          "name": "🇹🇼 Taiwan",
           "type": "url-test",
           "filter": "(?i)🇹🇼|台湾|台灣|\\b(TW|Taiwan)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -167,7 +167,7 @@
           "tolerance": 50
         },
         {
-          "name": "Japan",
+          "name": "🇯🇵 Japan",
           "type": "url-test",
           "filter": "(?i)🇯🇵|日本|东京|\\b(JP|Japan)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -175,7 +175,7 @@
           "tolerance": 50
         },
         {
-          "name": "Singapore",
+          "name": "🇸🇬 Singapore",
           "type": "url-test",
           "filter": "(?i)🇸🇬|新加坡|狮城|\\b(SG|Singapore)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -183,7 +183,7 @@
           "tolerance": 50
         },
         {
-          "name": "United States",
+          "name": "🇺🇸 United States",
           "type": "url-test",
           "filter": "(?i)🇺🇸|美国|洛杉矶|圣何塞|\\b(US|United ?States)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -191,7 +191,7 @@
           "tolerance": 50
         },
         {
-          "name": "Korea",
+          "name": "🇰🇷 Korea",
           "type": "url-test",
           "filter": "(?i)🇰🇷|韩国|首尔|\\b(KR|Korea)\\b",
           "url": "http://1.1.1.1/generate_204",
@@ -466,33 +466,33 @@
         "RULE-SET,adult-cdn,REJECT",
         "RULE-SET,networktest,DIRECT",
         "RULE-SET,networktest-cdn,DIRECT",
-        "RULE-SET,ai,AI",
-        "RULE-SET,ai-cdn,AI",
-        "RULE-SET,telegram,Telegram",
-        "RULE-SET,telegram-cdn,Telegram",
-        "RULE-SET,media,Streaming",
-        "RULE-SET,media-cdn,Streaming",
-        "RULE-SET,social,Social",
-        "RULE-SET,social-cdn,Social",
-        "RULE-SET,games,Game",
-        "RULE-SET,games-cdn,Game",
-        "RULE-SET,payment,Payment",
-        "RULE-SET,payment-cdn,Payment",
-        "RULE-SET,google,Google",
-        "RULE-SET,google-cdn,Google",
-        "RULE-SET,microsoft,Microsoft",
-        "RULE-SET,microsoft-cdn,Microsoft",
-        "RULE-SET,apple,Apple",
-        "RULE-SET,apple-cdn,Apple",
+        "RULE-SET,ai,🤖 AI",
+        "RULE-SET,ai-cdn,🤖 AI",
+        "RULE-SET,telegram,📲 Telegram",
+        "RULE-SET,telegram-cdn,📲 Telegram",
+        "RULE-SET,media,🎥 Streaming",
+        "RULE-SET,media-cdn,🎥 Streaming",
+        "RULE-SET,social,💬 Social",
+        "RULE-SET,social-cdn,💬 Social",
+        "RULE-SET,games,🎮 Game",
+        "RULE-SET,games-cdn,🎮 Game",
+        "RULE-SET,payment,💳 Payment",
+        "RULE-SET,payment-cdn,💳 Payment",
+        "RULE-SET,google,🔍 Google",
+        "RULE-SET,google-cdn,🔍 Google",
+        "RULE-SET,microsoft,🪟 Microsoft",
+        "RULE-SET,microsoft-cdn,🪟 Microsoft",
+        "RULE-SET,apple,🍎 Apple",
+        "RULE-SET,apple-cdn,🍎 Apple",
         "RULE-SET,cn,DIRECT",
         "RULE-SET,cn-cdn,DIRECT",
-        "RULE-SET,proxy,Proxy",
-        "RULE-SET,proxy-cdn,Proxy",
+        "RULE-SET,proxy,🛰️ Proxy",
+        "RULE-SET,proxy-cdn,🛰️ Proxy",
         "RULE-SET,cnip,DIRECT",
         "RULE-SET,cnip-cdn,DIRECT",
         "GEOIP,CN,DIRECT",
         "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
-        "MATCH,Final"
+        "MATCH,🐟 Final"
       ]
     }
   }
