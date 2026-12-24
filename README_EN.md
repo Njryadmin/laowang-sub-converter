@@ -115,7 +115,7 @@ Defaults:
 
 | Item | Value |
 | --- | --- |
-| Image | `ghcr.io/Njryadmin/laowang-sub-converter:latest` |
+| Image | `ghcr.io/njryadmin/laowang-sub-converter:latest` |
 | Install dir | `/opt/laowang-sub-converter` |
 | Data dir | `/opt/laowang-sub-converter/data` |
 | Host port | `3000` |
@@ -193,7 +193,7 @@ Two ways to use it:
 ```yaml
 services:
   laowang-sub-converter:
-    image: ghcr.io/Njryadmin/laowang-sub-converter:latest
+    image: ghcr.io/njryadmin/laowang-sub-converter:latest
     container_name: laowang-sub-converter
     environment:
       NODE_ENV: production
@@ -532,9 +532,9 @@ Automated tests cover:
 Pushes to `main` run tests, build and audit in GitHub Actions and publish:
 
 ```text
-ghcr.io/Njryadmin/laowang-sub-converter:latest
-ghcr.io/Njryadmin/laowang-sub-converter:main
-ghcr.io/Njryadmin/laowang-sub-converter:sha-xxxxxxx
+ghcr.io/njryadmin/laowang-sub-converter:latest
+ghcr.io/njryadmin/laowang-sub-converter:main
+ghcr.io/njryadmin/laowang-sub-converter:sha-xxxxxxx
 ```
 
 ## FAQ

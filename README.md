@@ -114,7 +114,7 @@ curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/ma
 
 | 项目 | 默认值 |
 | --- | --- |
-| 镜像 | `ghcr.io/Njryadmin/laowang-sub-converter:latest` |
+| 镜像 | `ghcr.io/njryadmin/laowang-sub-converter:latest` |
 | 安装目录 | `/opt/laowang-sub-converter` |
 | 数据目录 | `/opt/laowang-sub-converter/data` |
 | 宿主机端口 | `3000` |
@@ -194,7 +194,7 @@ curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/ma
 ```yaml
 services:
   laowang-sub-converter:
-    image: ghcr.io/Njryadmin/laowang-sub-converter:latest
+    image: ghcr.io/njryadmin/laowang-sub-converter:latest
     container_name: laowang-sub-converter
     environment:
       NODE_ENV: production
@@ -244,7 +244,7 @@ docker run -d \
   --tmpfs /tmp \
   --security-opt no-new-privileges:true \
   --restart unless-stopped \
-  ghcr.io/Njryadmin/laowang-sub-converter:latest
+  ghcr.io/njryadmin/laowang-sub-converter:latest
 ```
 
 ## HTTPS 与反向代理
@@ -590,9 +590,9 @@ npm run audit
 推送到 `main` 后，GitHub Actions 会运行测试、构建和审计，并发布：
 
 ```text
-ghcr.io/Njryadmin/laowang-sub-converter:latest
-ghcr.io/Njryadmin/laowang-sub-converter:main
-ghcr.io/Njryadmin/laowang-sub-converter:sha-xxxxxxx
+ghcr.io/njryadmin/laowang-sub-converter:latest
+ghcr.io/njryadmin/laowang-sub-converter:main
+ghcr.io/njryadmin/laowang-sub-converter:sha-xxxxxxx
 ```
 
 ## 常见问题
