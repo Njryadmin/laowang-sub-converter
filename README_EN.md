@@ -386,7 +386,7 @@ Common parameters:
 | --- | --- |
 | `target` | Target client, e.g. `clashmeta`, `mihomo`, `singbox`, `surge`, `v2rayn` |
 | `url` | URL-encoded subscription address |
-| `emoji` | Add region flags, `1` or `0` |
+| `emoji` | Add region flags, `1` or `0` (recognises common Chinese/English country names and codes, keeps existing flags, and replaces `🌐` placeholders with the matching flag) |
 | `udp` | Enable UDP, `1` or `0` |
 | `scert` | Skip certificate verification, `1` or `0` |
 | `sort` | Sort by node name, `1` or `0` |

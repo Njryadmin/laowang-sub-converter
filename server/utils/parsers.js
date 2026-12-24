@@ -723,33 +723,161 @@ function parseSSR(uri) {
     }
 }
 
-export function addEmoji(name) {
-    const rules = [
-        [['香港', 'Hong Kong', 'HK'], '🇭🇰'],
-        [['台湾', 'Taiwan', 'TW'], '🇹🇼'],
-        [['日本', 'Japan', 'JP'], '🇯🇵'],
-        [['新加坡', 'Singapore', 'SG'], '🇸🇬'],
-        [['美国', 'United States', 'America', 'USA', 'US'], '🇺🇸'],
-        [['韩国', 'Korea', 'KR'], '🇰🇷'],
-        [['英国', 'United Kingdom', 'UK'], '🇬🇧'],
-        [['德国', 'Germany', 'DE'], '🇩🇪'],
-        [['法国', 'France', 'FR'], '🇫🇷'],
-        [['俄罗斯', 'Russia', 'RU'], '🇷🇺'],
-        [['加拿大', 'Canada', 'CA'], '🇨🇦'],
-        [['澳大利亚', 'Australia', 'AU'], '🇦🇺'],
-        [['荷兰', 'Netherlands', 'NL'], '🇳🇱'],
-        [['印度', 'India', 'IN'], '🇮🇳'],
-        [['越南', 'Vietnam', 'VN'], '🇻🇳'],
-        [['泰国', 'Thailand', 'TH'], '🇹🇭']
-    ]
+// 国家/地区旗帜表：[旗帜, 中文/英文关键词, 两位国家代码]。
+// 关键词按不区分大小写的子串匹配；字母代码按整词匹配（常见英文单词/缩写在
+// AMBIGUOUS_CODES 里改为区分大小写，避免 in / it / de 之类误判）。
+// 顺序有讲究：港澳台排在中国之前，印度尼西亚排在印度之前，朝鲜排在韩国之前，
+// 白俄罗斯排在俄罗斯之前，否则会被更宽的关键词先命中。
+const EMOJI_RULES = [
+    ['🇭🇰', ['香港', 'Hong Kong', 'HongKong', '九龙', 'Kowloon', '新界', '沙田', '葵涌', '荃湾', '深港'], ['HK', 'HKG']],
+    ['🇲🇴', ['澳门', '澳門', 'Macau', 'Macao'], ['MO']],
+    ['🇹🇼', ['台湾', '臺灣', '台灣', '台北', '新北', '彰化', 'Taiwan'], ['TW']],
+    ['🇨🇳', ['中国', '中國', 'China'], ['CN']],
+    ['🇯🇵', ['日本', '东京', '東京', '大阪', '埼玉', '川日', '关西', '名古屋'], ['JP']],
+    ['🇰🇵', ['朝鲜', '北韩', 'North Korea'], ['KP']],
+    ['🇰🇷', ['韩国', '韓國', '南韩', '首尔', '春川'], ['KR']],
+    ['🇸🇬', ['新加坡', '狮城', 'Singapore'], ['SG']],
+    ['🇲🇾', ['马来西亚', '馬來西亞', 'Malaysia'], ['MY']],
+    ['🇹🇭', ['泰国', '泰國', 'Thailand'], ['TH']],
+    ['🇻🇳', ['越南', 'Vietnam', 'Viet Nam'], ['VN']],
+    ['🇵🇭', ['菲律宾', '菲律賓', 'Philippines'], ['PH']],
+    ['🇮🇩', ['印尼', '印度尼西亚', 'Indonesia'], ['ID']],
+    ['🇮🇳', ['印度', 'India', '孟买'], ['IN']],
+    ['🇵🇰', ['巴基斯坦', 'Pakistan'], ['PK']],
+    ['🇧🇩', ['孟加拉', 'Bangladesh'], ['BD']],
+    ['🇲🇲', ['缅甸', '緬甸', 'Myanmar'], ['MM']],
+    ['🇰🇭', ['柬埔寨', 'Cambodia'], ['KH']],
+    ['🇱🇦', ['老挝', 'Laos'], []],
+    ['🇳🇵', ['尼泊尔', 'Nepal'], ['NP']],
+    ['🇱🇰', ['斯里兰卡', 'Sri Lanka'], ['LK']],
+    ['🇲🇳', ['蒙古', 'Mongolia'], ['MN']],
+    ['🇰🇿', ['哈萨克斯坦', 'Kazakhstan'], ['KZ']],
+    ['🇮🇱', ['以色列', 'Israel'], ['IL']],
+    ['🇹🇷', ['土耳其', '伊斯坦布尔', 'Turkey', 'Türkiye'], ['TR']],
+    ['🇦🇪', ['阿联酋', '迪拜', 'UAE', 'Dubai'], ['AE']],
+    ['🇸🇦', ['沙特', 'Saudi'], ['SA']],
+    ['🇶🇦', ['卡塔尔', '卡達', 'Qatar'], ['QA']],
+    ['🇧🇭', ['巴林', 'Bahrain'], ['BH']],
+    ['🇰🇼', ['科威特', 'Kuwait'], ['KW']],
+    ['🇴🇲', ['阿曼', 'Oman'], ['OM']],
+    ['🇮🇶', ['伊拉克', 'Iraq'], ['IQ']],
+    ['🇮🇷', ['伊朗', 'Iran'], ['IR']],
+    ['🇯🇴', ['约旦', 'Jordan'], ['JO']],
+    ['🇱🇧', ['黎巴嫩', 'Lebanon'], ['LB']],
+    ['🇬🇪', ['格鲁吉亚', 'Georgia'], ['GE']],
+    ['🇦🇿', ['阿塞拜疆', 'Azerbaijan'], ['AZ']],
+    ['🇬🇧', ['英国', '英國', 'United Kingdom', 'Britain', 'England', '伦敦', '曼彻斯特'], ['UK']],
+    ['🇫🇷', ['法国', '法國', 'France', '巴黎', '马赛'], ['FR']],
+    ['🇩🇪', ['德国', '德國', 'Germany', '法兰克福', '柏林', '慕尼黑'], ['DE']],
+    ['🇳🇱', ['荷兰', '荷蘭', 'Netherlands', 'Holland', '阿姆斯特丹'], ['NL']],
+    ['🇧🇪', ['比利时', '比利時', 'Belgium'], ['BE']],
+    ['🇨🇭', ['瑞士', 'Switzerland'], ['CH']],
+    ['🇦🇹', ['奥地利', '奧地利', 'Austria'], ['AT']],
+    ['🇸🇪', ['瑞典', 'Sweden'], ['SE']],
+    ['🇳🇴', ['挪威', 'Norway'], []],
+    ['🇩🇰', ['丹麦', '丹麥', 'Denmark'], ['DK']],
+    ['🇫🇮', ['芬兰', '芬蘭', 'Finland'], ['FI']],
+    ['🇮🇸', ['冰岛', '冰島', 'Iceland'], []],
+    ['🇮🇪', ['爱尔兰', '愛爾蘭', 'Ireland'], ['IE']],
+    ['🇵🇹', ['葡萄牙', 'Portugal'], ['PT']],
+    ['🇪🇸', ['西班牙', 'Spain'], ['ES']],
+    ['🇮🇹', ['意大利', '義大利', 'Italy'], ['IT']],
+    ['🇬🇷', ['希腊', '希臘', 'Greece'], ['GR']],
+    ['🇵🇱', ['波兰', '波蘭', 'Poland'], ['PL']],
+    ['🇨🇿', ['捷克', 'Czech'], ['CZ']],
+    ['🇸🇰', ['斯洛伐克', 'Slovakia'], ['SK']],
+    ['🇭🇺', ['匈牙利', 'Hungary'], ['HU']],
+    ['🇷🇴', ['罗马尼亚', 'Romania'], ['RO']],
+    ['🇧🇬', ['保加利亚', 'Bulgaria'], ['BG']],
+    ['🇷🇸', ['塞尔维亚', 'Serbia'], ['RS']],
+    ['🇭🇷', ['克罗地亚', 'Croatia'], ['HR']],
+    ['🇸🇮', ['斯洛文尼亚', 'Slovenia'], ['SI']],
+    ['🇺🇦', ['乌克兰', 'Ukraine'], ['UA']],
+    ['🇧🇾', ['白俄罗斯', 'Belarus'], ['BY']],
+    ['🇷🇺', ['俄罗斯', '俄羅斯', 'Russia', '莫斯科'], ['RU']],
+    ['🇱🇹', ['立陶宛', 'Lithuania'], ['LT']],
+    ['🇱🇻', ['拉脱维亚', 'Latvia'], ['LV']],
+    ['🇪🇪', ['爱沙尼亚', 'Estonia'], ['EE']],
+    ['🇲🇩', ['摩尔多瓦', 'Moldova'], ['MD']],
+    ['🇲🇹', ['马耳他', 'Malta'], ['MT']],
+    ['🇨🇾', ['塞浦路斯', 'Cyprus'], ['CY']],
+    ['🇱🇺', ['卢森堡', 'Luxembourg'], ['LU']],
+    ['🇺🇸', ['美国', '美國', 'United States', 'UnitedStates', 'America', 'USA', '洛杉矶', '圣何塞', '圣荷西', '硅谷', '圣克拉拉', '费利蒙', '西雅图', '纽约', '芝加哥', '达拉斯', '亚特兰大', '波特兰', '凤凰城', '拉斯维加斯', '华盛顿', '迈阿密', '美西', '美东'], ['US']],
+    ['🇨🇦', ['加拿大', '多伦多', '温哥华', 'Canada'], ['CA']],
+    ['🇲🇽', ['墨西哥', 'Mexico'], ['MX']],
+    ['🇧🇷', ['巴西', 'Brazil'], ['BR']],
+    ['🇦🇷', ['阿根廷', 'Argentina'], ['AR']],
+    ['🇨🇱', ['智利', 'Chile'], ['CL']],
+    ['🇨🇴', ['哥伦比亚', 'Colombia'], ['CO']],
+    ['🇵🇪', ['秘鲁', 'Peru'], ['PE']],
+    ['🇪🇨', ['厄瓜多尔', 'Ecuador'], ['EC']],
+    ['🇻🇪', ['委内瑞拉', 'Venezuela'], ['VE']],
+    ['🇵🇦', ['巴拿马', 'Panama'], ['PA']],
+    ['🇵🇷', ['波多黎各', 'Puerto Rico'], ['PR']],
+    ['🇨🇺', ['古巴', 'Cuba'], ['CU']],
+    ['🇨🇷', ['哥斯达黎加', 'Costa Rica'], ['CR']],
+    ['🇦🇺', ['澳大利亚', '澳大利亞', '澳洲', 'Australia', '悉尼', '墨尔本'], ['AU']],
+    ['🇳🇿', ['新西兰', '紐西蘭', 'New Zealand'], ['NZ']],
+    ['🇿🇦', ['南非', 'South Africa'], ['ZA']],
+    ['🇪🇬', ['埃及', 'Egypt'], ['EG']],
+    ['🇳🇬', ['尼日利亚', 'Nigeria'], ['NG']],
+    ['🇰🇪', ['肯尼亚', 'Kenya'], ['KE']],
+    ['🇲🇦', ['摩洛哥', 'Morocco'], []],
+    ['🇹🇳', ['突尼斯', 'Tunisia'], ['TN']],
+    ['🇩🇿', ['阿尔及利亚', 'Algeria'], ['DZ']],
+    ['🇪🇹', ['埃塞俄比亚', 'Ethiopia'], ['ET']],
+    ['🇬🇭', ['加纳', 'Ghana'], ['GH']],
+    ['🇹🇿', ['坦桑尼亚', 'Tanzania'], ['TZ']],
+    ['🇺🇬', ['乌干达', 'Uganda'], ['UG']],
+    ['🇲🇺', ['毛里求斯', 'Mauritius'], ['MU']],
+    ['🇸🇨', ['塞舌尔', 'Seychelles'], ['SC']]
+]
 
-    if (/^[\p{Regional_Indicator}\p{Emoji_Presentation}]/u.test(name)) return name
-    for (const [keywords, emoji] of rules) {
-        if (keywords.some(key => new RegExp(key.length <= 3 && /^[A-Za-z0-9]+$/.test(key) ? `\\b${key}\\b` : key, 'i').test(name))) {
-            return `${emoji} ${name}`
+// 两位字母代码里容易和英文单词/常见缩写混淆的那些：只认全大写整词。
+const AMBIGUOUS_CODES = new Set([
+    'IN', 'IT', 'IS', 'NO', 'BE', 'AT', 'AM', 'OR', 'ON', 'TO', 'DO', 'SO', 'WE',
+    'AN', 'AS', 'BY', 'IF', 'HE', 'ME', 'MY', 'OK', 'HI', 'LA', 'PA', 'MA', 'CO',
+    'US', 'ID', 'AL', 'AR', 'SI', 'TA', 'TE', 'RE', 'EN', 'DE', 'ES', 'SE'
+])
+
+// 拉丁字母关键词按“前后不是字母”整词匹配（避免 Oman 命中 Romania），
+// 中文关键词按子串匹配。
+const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const latinWordPattern = (word, flags = 'i') => new RegExp(`(?<![A-Za-z])${escapeRegex(word)}(?![A-Za-z])`, flags)
+
+const EMOJI_LOOKUP = EMOJI_RULES.map(([flag, words, codes = []]) => ({
+    flag,
+    words: words.filter(word => !/[A-Za-z]/.test(word)).map(word => word.toLocaleLowerCase()),
+    latin: words.filter(word => /[A-Za-z]/.test(word)).map(word => latinWordPattern(word)),
+    codes: codes.map(code => latinWordPattern(code, AMBIGUOUS_CODES.has(code) ? '' : 'i'))
+}))
+
+const FLAG_START = /^[\u{1F1E6}-\u{1F1FF}]{2}/u
+const GLOBE_START = /^\u{1F310}\s*/u
+const OTHER_EMOJI_START = /^[\p{Regional_Indicator}\p{Emoji_Presentation}]/u
+
+export function addEmoji(name) {
+    const text = String(name ?? '')
+    if (!text) return text
+    // 已经是国旗（两个 Regional Indicator）的节点名保持原样
+    if (FLAG_START.test(text)) return text
+    // 订阅里常见的 🌐 占位：去掉后按关键词重新判定，命中就换成对应国旗
+    const hadGlobe = GLOBE_START.test(text)
+    if (!hadGlobe && OTHER_EMOJI_START.test(text)) return text
+    const candidate = hadGlobe ? text.replace(GLOBE_START, '') : text
+    if (candidate) {
+        const lower = candidate.toLocaleLowerCase()
+        for (const rule of EMOJI_LOOKUP) {
+            if (
+                rule.words.some(word => lower.includes(word)) ||
+                rule.latin.some(re => re.test(candidate)) ||
+                rule.codes.some(re => re.test(candidate))
+            ) {
+                return `${rule.flag} ${candidate}`
+            }
         }
     }
-    return `🌐 ${name}`
+    return hadGlobe ? text : `🌐 ${text}`
 }
 
 export const base64 = {

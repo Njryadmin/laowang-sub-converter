@@ -444,7 +444,7 @@ curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexamp
 | --- | --- |
 | `target` | 目标客户端，例如 `clashmeta`、`mihomo`、`singbox`、`surge`、`v2rayn` |
 | `url` | URL 编码后的订阅地址 |
-| `emoji` | 是否添加地区标识，`1` 或 `0` |
+| `emoji` | 是否添加地区标识，`1` 或 `0`（识别常见国家/地区的中英文名与代码，已是国旗的保持原样，订阅里的 `🌐` 占位会替换成对应国旗） |
 | `udp` | 是否启用 UDP，`1` 或 `0` |
 | `scert` | 是否跳过证书校验，`1` 或 `0` |
 | `sort` | 是否按节点名称排序，`1` 或 `0` |
