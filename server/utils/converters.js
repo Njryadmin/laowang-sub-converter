@@ -509,7 +509,7 @@ function toSurgeLine(node, options, target) {
 //
 // Shadowrocket keeps Base64 share links by default. When `rulePreset` is set
 // the target switches to a CONF profile with [General] / [Proxy] / [Proxy
-// Group] / [Rule], using the line syntax documented by Shadowrocket's in-app
+// Group] / [Rule] / [URL Rewrite], using the line syntax documented by Shadowrocket's in-app
 // config help and public Shadowrocket config samples. Protocols whose local
 // node syntax is unknown (SSR, VLESS Reality, gRPC transports, TUIC v4 tokens)
 // are skipped and counted in a header comment instead of emitting lines the
@@ -570,6 +570,14 @@ const SHADOWROCKET_GENERAL_LINES = [
 ]
 // Shadowrocket builtin policies. PROXY forwards through whichever node is
 // selected on the app's home screen ("PROXY：代理。通过首页正在使用的代理服务器转发流量").
+// [URL Rewrite] from the reference template
+// (zuluion/ShadowRocket-Template-Rule-Config): bounce the retired g.cn /
+// google.cn hosts to https://www.google.com with a 302 so those requests
+// follow the Google routing rules instead of dead-ending on the CN domain.
+const SHADOWROCKET_URL_REWRITE_LINES = [
+    '^https?://(www.)?g.cn https://www.google.com 302',
+    '^https?://(www.)?google.cn https://www.google.com 302'
+]
 const SHADOWROCKET_HOME_POLICY = 'PROXY'
 const SHADOWROCKET_BUILTIN_POLICIES = ['DIRECT', 'REJECT', SHADOWROCKET_HOME_POLICY]
 
@@ -647,7 +655,10 @@ function convertToShadowrocket(nodes, options) {
         ...groupLines,
         '',
         '[Rule]',
-        ...convertedRules.lines
+        ...convertedRules.lines,
+        '',
+        '[URL Rewrite]',
+        ...SHADOWROCKET_URL_REWRITE_LINES
     ].join('\n')
 }
 

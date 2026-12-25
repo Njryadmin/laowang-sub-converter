@@ -157,6 +157,9 @@ for (const target of TARGET_DEFINITIONS) {
         assert.match(output, /^\[Proxy\]$/m, 'shadowrocket CONF should define [Proxy]')
         assert.match(output, /^\[Proxy Group\]$/m, 'shadowrocket CONF should define [Proxy Group]')
         assert.match(output, /^\[Rule\]$/m, 'shadowrocket CONF should define [Rule]')
+        assert.match(output, /^\[URL Rewrite\]$/m, 'shadowrocket CONF should define [URL Rewrite]')
+        assert.match(output, /^\^https\?:\/\/\(www\.\)\?g\.cn https:\/\/www\.google\.com 302$/m, 'g.cn should 302 to google.com')
+        assert.match(output, /^\^https\?:\/\/\(www\.\)\?google\.cn https:\/\/www\.google\.com 302$/m, 'google.cn should 302 to google.com')
         assert.match(output, /^dns-server = https:\/\/doh\.pub\/dns-query,https:\/\/dns\.alidns\.com\/dns-query,223\.5\.5\.5,119\.29\.29\.29$/m, 'shadowrocket [General] should prefer domestic DoH with plain fallback')
         assert.match(output, /^fallback-dns-server = https:\/\/1\.1\.1\.1\/dns-query#proxy$/m, 'shadowrocket [General] should set fallback-dns-server via proxy')
         assert.match(output, /^tun-excluded-routes = .*192\.168\.0\.0\/16.*$/m, 'shadowrocket [General] should exclude private ranges from TUN')
@@ -202,6 +205,10 @@ assert.match(shadowrocket, /^🚀 节点选择 = select,PROXY,Duplicate,Duplicat
 assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
 assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
 assert.match(shadowrocket, /^FINAL,🚀 节点选择$/m, 'MATCH becomes FINAL')
+assert.ok(
+    shadowrocket.indexOf('[URL Rewrite]\n^https?://(www.)?g.cn https://www.google.com 302\n^https?://(www.)?google.cn https://www.google.com 302') > shadowrocket.indexOf('[Rule]'),
+    'URL Rewrite rules follow the [Rule] section'
+)
 assert.doesNotMatch(shadowrocket, /^MATCH,/m, 'Shadowrocket uses FINAL instead of MATCH')
 assert.doesNotMatch(shadowrocket, /NETWORK,/, 'logical rules must not keep the mihomo NETWORK keyword')
 assert.equal(extensionForTarget('shadowrocket', { rulePreset: 'basic' }), 'conf')

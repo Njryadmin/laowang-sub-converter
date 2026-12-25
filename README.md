@@ -302,7 +302,7 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 ### Shadowrocket CONF 输出
 
-`shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
+`shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）、`[URL Rewrite]`。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
 
 - `[General]` 固定写入 `bypass-system = true`、`skip-proxy = …`、`tun-excluded-routes = …`（14 个私有与保留网段不进 TUN，只处理 TCP）与 DNS 策略：`dns-server = https://doh.pub/dns-query,https://dns.alidns.com/dns-query,223.5.5.5,119.29.29.29`（国内 DoH 优先、纯 IP DNS 兜底）、`fallback-dns-server = https://1.1.1.1/dns-query#proxy`（上面全部无应答时经 Cloudflare DoH 走代理兜底）、`dns-direct-system = false`（直连域名解析失败不静默退回系统 DNS）、`dns-direct-fallback-proxy = true`（直连域名解析失败时改走代理重试）、`ipv6 = false`、`prefer-ipv6 = false`、`private-ip-answer = true`（解析到 `192.168.*` 等私有地址视为正常应答，不当作 DNS 劫持强行走代理）。不再输出参考文档里查不到的 `direct-dns-server` / `proxy-dns-server`。
 - 内置策略 `PROXY`：`[Rule]` 的终端策略组（`MATCH` / `FINAL` 指向的那个组，例如 `personal` 的 `🚀 Proxies`、`standard` 的 `🐟 漏网之鱼`、`basic` 的 `🚀 节点选择`）成员表首项写入 Shadowrocket 内置的 `PROXY`，即默认选中 `PROXY`（跟随首页当前手动选择的节点），后面的成员仍可手动切到具体节点或其它组；其它策略组（`🛰️ Proxy`、`🤖 AI`、Microsoft / Apple / Game 等）不加 `PROXY`，保持原样。`DIRECT` / `REJECT` / `PROXY` 三个内置名会被保留，节点或组撞名时（例如自定义模板里名为 `Proxy` 的组）加 ` #2` 后缀，规则里的引用同步改名。
@@ -310,6 +310,7 @@ node scripts/build-personal-preset.mjs ../personal-rules
 - `GEOIP,LAN,<策略>` 展开为 7 条私有网段 `IP-CIDR,<cidr>,<策略>,no-resolve`；复合规则中的 `NETWORK,udp|tcp` 改写为 `PROTOCOL,UDP|TCP`，其余规则类型按原顺序输出。
 - 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`），成员是实际写出的节点名与策略组名（终端组前面多一个 `PROXY`）；`url-test` 组带 `url` / `interval` / `tolerance`。
 - 没有 Shadowrocket 本地节点行语法的节点（`SSR`、`VLESS Reality`、gRPC 传输、无 uuid/password 的 TUIC v4）会被跳过并记入 `# Skipped nodes:` 注释头；无法识别的规则类型跳过并记入 `# Dropped rules:`。这类订阅请继续使用默认的 Base64 分享链接。
+- `[URL Rewrite]` 固定输出参考模板里的两条 302 重定向：`^https?://(www.)?g.cn https://www.google.com 302`、`^https?://(www.)?google.cn https://www.google.com 302`，把已停用的 `g.cn` / `google.cn` 跳到 `www.google.com`，让这些请求继续按 Google 的分流规则走代理。
 
 ## 🔌 API
 

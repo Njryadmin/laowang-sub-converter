@@ -531,6 +531,9 @@ async function main() {
         assert.match(shadowrocketPreset.body, /^FINAL,🐟 漏网之鱼$/m)
         assert.doesNotMatch(shadowrocketPreset.body, /MATCH,/, 'Shadowrocket rules use FINAL instead of MATCH')
         assert.doesNotMatch(shadowrocketPreset.body, /\bundefined\b/)
+        assert.match(shadowrocketPreset.body, /^\[URL Rewrite\]$/m)
+        assert.match(shadowrocketPreset.body, /^\^https\?:\/\/\(www\.\)\?g\.cn https:\/\/www\.google\.com 302$/m)
+        assert.match(shadowrocketPreset.body, /^\^https\?:\/\/\(www\.\)\?google\.cn https:\/\/www\.google\.com 302$/m)
 
         const shadowrocketDefault = await request(appPort, 'GET', `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0`)
         assert.equal(shadowrocketDefault.status, 200, shadowrocketDefault.body)
@@ -576,7 +579,7 @@ async function main() {
             'Auto = url-test,Mock-SS,Mock-VMess,Mock-AnyTLS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150',
             'SS Only = url-test,Mock-SS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150'
         ])
-        const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n')
+        const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n\n[URL Rewrite]')[0].split('\n')
         assert.deepEqual(customShadowrocketRules, [
             'RULE-SET,https://example.com/custom.list,Proxy #2',
             'DOMAIN-SUFFIX,example.com,SS Only',
