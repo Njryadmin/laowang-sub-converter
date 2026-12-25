@@ -225,7 +225,7 @@ mihomo 的 `format` 只有 `yaml` / `text` / `mrs` 三种，且 `mrs` 目前只�
 结论：
 
 - **`.yaml` 是最差选择**：体积比 `.list` 大 15%、解析 CPU 约为 text 的 10 倍、内存还略高。只在需要 YAML 语法时才值得用。
-- **`.mrs` 在可用时最优**：体积最小（下载量最省），匹配方式也从「逐条线性扫描」变成「一次集合查找」（见 7.4 的源码依据）。它的解析耗时与 text 同一量级，本机没有单独测出可量化的差距；MRS 的确定性收益在体积与匹配方式，不在解析速度。
+- **`.mrs` 在可用时最优**：体积最小（下载量最省），匹配方式也从「逐条线性扫描」变成「一次集合查找」（见 7.4 的源码依据）。本表里那几个小集合的解析耗时与 text 同一量级；大集合上 MRS 的 trie 构建反而更费 CPU（见 7.3 的隔离测量：`ads` 单集 +0.84 s vs classical +0.11 s），换来的是更小的下载与更省内存。
 - **text（classical）是混合集的唯一选择**，并且不比 yaml 差。
 
 ### 7.3 本项目采用的方式
@@ -273,6 +273,8 @@ Shadowrocket 仍读 `.list`、sing-box 仍读 `.srs`、Stash 与经典 Clash 保
 
 ⚠️ **单次测量波动很大**：同一份配置的 5 次运行里工作集落在 98~119 MB（classical）与 65~78 MB（拆分）之间，3 次取中位会得出相反结论；比较必须多次取中位。
 
+⚠️ **两个前提**：一是规则集是**惰性加载**的——配置里没有 `nameserver-policy` 时 mihomo 根本不载入规则集（两种方案都是 25.8 MB / 61 MB），所以这个对比只对带 DNS 策略的配置成立，而生成器给 mihomo 系目标始终带 `nameserver-policy`；二是上表的体积是**每一份源**的量，每个客户端会同时挂 raw 与 jsDelivr 两个 provider，实际下载量是两份（拆分后 7.2 MB，拆分前 29.7 MB）。
+
 ### 7.4 为什么 `.mrs` 的匹配更省（mihomo 源码依据）
 
 | 行为 | 源码 | 匹配方式 |
@@ -283,7 +285,27 @@ Shadowrocket 仍读 `.list`、sing-box 仍读 `.srs`、Stash 与经典 Clash 保
 
 `ipcidr` 的这一条决定了拆分必须区分两种网段：`rules/provider/rule_set.go` 里只有当 RULE-SET 带 `no-resolve` 时才会把 `helper.ResolveIP` 置空，因此 classical 的 `IP-CIDR,…,no-resolve` 规则必须单独成一份并配 `no-resolve` 的 RULE-SET，否则语义从「只看已知 IP」变成「解析后比对」。
 
-`fakeip-filter` 有 546 条域名、`trackers` 115 条，这两个规则集在 fake-ip 模式下**每次 DNS 查询都要过一遍**；用 classical 时每次查询最多要跑 546 次规则判断，用 MRS 则是一次集合查找。这才是选 MRS 的主要理由，内存与总解析耗时的差异落在噪声内。
+`fakeip-filter` 有 546 条域名、`trackers` 115 条，这两个规则集在 fake-ip 模式下**每次 DNS 查询都要过一遍**；用 classical 时每次查询最多要跑 546 次规则判断，用 MRS 则是一次集合查找。这是选 MRS 的主要理由。
+
+#### `no-resolve` 的实测（拆分方案的正确性前提）
+
+`ipcidr` 行为在源码里会无条件解析目的 IP，因此「带 `no-resolve` 的 IP 规则」必须单独成一份并配 `no-resolve` 的 RULE-SET。实测（本机 mihomo，两个内容相同的 ipcidr 规则集，只有 RULE-SET 参数不同）：
+
+```yaml
+hosts: { "probe.test": "127.0.0.1" }   # 或用真实域名
+rule-providers:
+  pfx_a: { type: file, behavior: ipcidr, format: mrs, path: './a.mrs' }
+  pfx_b: { type: file, behavior: ipcidr, format: mrs, path: './b.mrs' }
+rules:
+  - RULE-SET,pfx_a,REJECT,no-resolve
+  - RULE-SET,pfx_b,REJECT
+  - MATCH,DIRECT
+```
+
+- 请求 `dns.google`（解析到 `8.8.8.8`，在网段集内）→ 日志 `match RuleSet(pfx_b) using REJECT`：带 `no-resolve` 的规则**没有**触发解析，因此没命中；不带的那条照常解析并命中 ✓
+- 请求 `one.one.one.one`（解析到 `1.1.1.1`，不在集内）→ `match Match using DIRECT` ✓ 无误命中
+
+补充：如果目标地址在匹配前就已知（例如顶层 `hosts` 映射、或系统解析器已经解析过 `localhost`），带 `no-resolve` 的规则同样会命中——因为它只承诺「不主动触发解析」，classical 的 `IP-CIDR,…,no-resolve` 也是这个行为。
 
 ### 7.5 上游更新与后续可做的事
 
