@@ -152,9 +152,12 @@ const options = reactive({
   rulePreset: 'personal'
 })
 
+// Only Shadowrocket changes its output format when a rule preset is picked
+// (Base64 share links -> CONF profile); the other targets keep their format,
+// so the label must not claim a second format for them.
 const targets = TARGET_DEFINITIONS.map(client => ({
   id: client.id,
-  name: client.rulePresets
+  name: client.format === 'base64' && client.rulePresets
     ? `${client.name} ${client.extension.toUpperCase()}/CONF`
     : `${client.name} ${client.extension.toUpperCase()}`
 }))
