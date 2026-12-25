@@ -566,7 +566,8 @@ async function main() {
         assert.match(shadowrocketPersonal.body, /^🎮 Game = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^🔌 NonstandardPort = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^DOMAIN,self\.events\.data\.microsoft\.com,DIRECT$/m)
-        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
+        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,🤖 AI$/m)
+        assert.doesNotMatch(shadowrocketPersonal.body, /raw\.githubusercontent\.com/, 'raw GitHub rule-set URLs are replaced by their jsDelivr mirror')
         assert.match(shadowrocketPersonal.body, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
         assert.match(shadowrocketPersonal.body, /^FINAL,🚀 Proxies$/m)
         assert.ok(

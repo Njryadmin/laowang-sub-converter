@@ -607,7 +607,8 @@ function convertToShadowrocket(nodes, options) {
     if (!proxies.length) return ''
 
     const names = proxies.map(proxy => proxy.name)
-    const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
+    const { proxyGroups, rules: presetRules, ruleProviders } = applyRulePreset(names, presetId)
+    const rules = shadowrocketCdnRules(presetRules, ruleProviders)
 
     const terminalGroup = shadowrocketTerminalGroup(rules)
     const simplifiedGroups = shadowrocketSimplifiedGroups(proxyGroups, rules, terminalGroup)
@@ -889,6 +890,71 @@ function shadowrocketGroupLine(name, group, policyFor) {
         if (type === 'url-test') parts.push(`tolerance=${group.tolerance ?? 150}`)
     }
     return `${name} = ${parts.join(',')}`
+}
+
+// Presets such as `personal` ship every rule-set twice: a
+// raw.githubusercontent.com provider and a jsDelivr mirror of the same
+// repo/branch/path. GitHub raw is not reachable from mainland China without a
+// proxy, and Shadowrocket would sit on the dead raw line (or wait for its
+// timeout) before reaching the mirror, so the Shadowrocket profile rewrites
+// every RULE-SET to the jsDelivr provider and drops the now-duplicate line.
+// Providers under any other URL (no mirror) are left untouched.
+function shadowrocketRuleSetKey(url) {
+    let parsed
+    try {
+        parsed = new URL(String(url || ''))
+    } catch {
+        return ''
+    }
+    const host = parsed.hostname.toLowerCase()
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    if (host === 'raw.githubusercontent.com' && segments.length >= 4) {
+        const [owner, repo, branch, ...rest] = segments
+        return `${owner}/${repo}@${branch}/${rest.join('/')}`
+    }
+    if (host === 'cdn.jsdelivr.net' && segments[0] === 'gh' && segments.length >= 4) {
+        const [owner, repoBranch, ...rest] = segments.slice(1)
+        return `${owner}/${repoBranch}/${rest.join('/')}`
+    }
+    return ''
+}
+
+function shadowrocketCdnRules(rules, ruleProviders) {
+    if (!ruleProviders) return rules
+    const providers = Object.entries(ruleProviders)
+        .map(([name, provider]) => ({
+            name,
+            url: provider && typeof provider.url === 'string' ? provider.url : '',
+            key: shadowrocketRuleSetKey(provider && provider.url),
+            cdn: /^https?:\/\/cdn\.jsdelivr\.net\//i.test(String(provider && provider.url || ''))
+        }))
+        .filter(item => item.key)
+    const cdnByKey = new Map()
+    for (const provider of providers) {
+        if (provider.cdn) cdnByKey.set(provider.key, provider.name)
+    }
+    const replacement = new Map()
+    for (const provider of providers) {
+        if (provider.cdn) continue
+        const cdnName = cdnByKey.get(provider.key)
+        if (cdnName && cdnName !== provider.name) replacement.set(provider.name, cdnName)
+    }
+    if (!replacement.size) return rules
+    const seen = new Set()
+    const rewritten = []
+    for (const rule of rules) {
+        const text = String(rule || '').trim()
+        let next = rule
+        const parts = text.split(',').map(part => part.trim())
+        if ((parts[0] || '').toUpperCase() === 'RULE-SET' && replacement.has(parts[1])) {
+            parts[1] = replacement.get(parts[1])
+            next = parts.join(',')
+        }
+        if (seen.has(next)) continue
+        seen.add(next)
+        rewritten.push(next)
+    }
+    return rewritten
 }
 
 function shadowrocketRules(rules, ruleProviders, policyFor) {

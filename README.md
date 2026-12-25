@@ -311,7 +311,7 @@ node scripts/build-personal-preset.mjs ../personal-rules
   - 原首项是 `DIRECT` 的组（`🪟 Microsoft`、`🍎 Apple`、`🎮 Game`、`🔌 NonstandardPort`）输出 `select,DIRECT,PROXY`，仍默认直连，需要时可切到 `PROXY`；首项是 `REJECT` 的组输出 `select,REJECT`；只含 `DIRECT` 的组（`standard` 的 `🎯 全球直连`）保持 `select,DIRECT`。
   - 只输出被规则引用到的组：`personal` 的 `🚀 Select`（全节点池）、`🌐 Other` 与地区 `url-test` 组、`standard` 的 `🚀 节点选择` 不再出现，既缩短列表也省掉没人使用的自动测速；被规则直接引用的 `url-test` 组仍原样保留（带 `url` / `interval` / `tolerance`）。
   - `DIRECT` / `REJECT` / `PROXY` 三个内置名会被保留，节点或组撞名时（例如自定义模板里名为 `Proxy` 的组）加 ` #2` 后缀，规则里的引用同步改名。
-- `MATCH,<策略>` → `FINAL,<策略>`；`RULE-SET,<provider>,<策略>` → `RULE-SET,<provider 的 url>,<策略>`（`personal` 预设的 raw 与 jsDelivr 双源各输出一条）。`personal` 顶部的 `DOMAIN,self.events.data.microsoft.com,DIRECT` 原样输出在 `ai` 等 `RULE-SET` 之前，优先生效。
+- `MATCH,<策略>` → `FINAL,<策略>`；`RULE-SET,<provider>,<策略>` → `RULE-SET,<provider 的 url>,<策略>`。`personal` 预设每个规则集带 raw.githubusercontent.com 与 jsDelivr 两个源，Shadowrocket 输出只保留 jsDelivr 镜像（raw 规则改写到 jsDelivr 并去重，因为 GitHub raw 国内无法直连）；没有镜像的自定义 provider 原样输出。`personal` 顶部的 `DOMAIN,self.events.data.microsoft.com,DIRECT` 原样输出在 `ai` 等 `RULE-SET` 之前，优先生效。
 - `GEOIP,LAN,<策略>` 展开为 7 条私有网段 `IP-CIDR,<cidr>,<策略>,no-resolve`；复合规则中的 `NETWORK,udp|tcp` 改写为 `PROTOCOL,UDP|TCP`，其余规则类型按原顺序输出。
 - 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`）；`select` 组按上面的精简规则只带 1～2 项，`url-test` 等自动组保留节点成员并带 `url` / `interval` / `tolerance`。
 - 没有 Shadowrocket 本地节点行语法的节点（`SSR`、`VLESS Reality`、gRPC 传输、无 uuid/password 的 TUIC v4）会被跳过并记入 `# Skipped nodes:` 注释头；无法识别的规则类型跳过并记入 `# Dropped rules:`。这类订阅请继续使用默认的 Base64 分享链接。

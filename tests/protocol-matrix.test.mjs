@@ -216,11 +216,17 @@ assert.equal(extensionForTarget('shadowrocket', { rulePreset: 'basic' }), 'conf'
 assert.equal(extensionForTarget('shadowrocket'), 'txt')
 assert.match(contentTypeForTarget('shadowrocket', { rulePreset: 'basic' }), /^text\/plain/)
 
-// personal preset: RULE-SET provider names resolve to their URLs, duplicate
-// raw/CDN providers stay as two lines, and the AND rule uses PROTOCOL.
+// personal preset: RULE-SET provider names resolve to their URLs, the raw
+// GitHub source of every rule-set is dropped in favour of its jsDelivr mirror
+// (unreachable from mainland China), and the AND rule uses PROTOCOL.
 const shadowrocketPersonal = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'personal' })
-assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
 assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,🤖 AI$/m)
+assert.doesNotMatch(shadowrocketPersonal, /raw\.githubusercontent\.com/, 'raw GitHub rule-set URLs are replaced by their jsDelivr mirror')
+assert.equal(
+    shadowrocketPersonal.split('\n').filter(line => line.startsWith('RULE-SET,')).length,
+    16,
+    'one jsDelivr line per rule-set, no raw duplicates'
+)
 assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must reference provider URLs, not provider names')
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
@@ -240,7 +246,7 @@ for (const groupName of ['🪟 Microsoft', '🍎 Apple', '🎮 Game', '🔌 Nons
 }
 assert.ok(
     shadowrocketPersonal.split('\n').indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
-    shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/ai.list,🤖 AI'),
+    shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ai.list,🤖 AI'),
     'self.events.data.microsoft.com must be forced DIRECT before the AI rule-set'
 )
 assert.doesNotMatch(shadowrocketPersonal, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
