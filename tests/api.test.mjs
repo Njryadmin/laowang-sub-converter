@@ -524,8 +524,11 @@ async function main() {
         assert.doesNotMatch(shadowrocketPreset.body, /^(?:direct|proxy)-dns-server =/m)
         assert.match(shadowrocketPreset.body, new RegExp(`^Mock-SS = ss,127\\.0\\.0\\.1,${onlineA.port},password=password,method=aes-256-gcm$`, 'm'))
         assert.match(shadowrocketPreset.body, /^Mock-AnyTLS = anytls,127\.0\.0\.1,/m)
-        assert.match(shadowrocketPreset.body, /^🚀 节点选择 = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
-        assert.match(shadowrocketPreset.body, /^🐟 漏网之鱼 = select,PROXY,🚀 节点选择,🎯 全球直连$/m, 'the MATCH target group defaults to the builtin PROXY policy')
+        assert.match(shadowrocketPreset.body, /^📲 电报消息 = select,PROXY$/m, 'proxy-bound select groups are trimmed to PROXY')
+        assert.match(shadowrocketPreset.body, /^🎯 全球直连 = select,DIRECT$/m, 'a direct-only group keeps DIRECT')
+        assert.match(shadowrocketPreset.body, /^🛑 广告拦截 = select,REJECT$/m, 'a reject-only group keeps REJECT')
+        assert.match(shadowrocketPreset.body, /^🐟 漏网之鱼 = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
+        assert.doesNotMatch(shadowrocketPreset.body, /^🚀 节点选择 = /m, 'the unreferenced all-node Select group is not emitted')
         assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,🤖 AI 服务$/m)
         assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,🎯 全球直连,no-resolve$/m)
         assert.match(shadowrocketPreset.body, /^FINAL,🐟 漏网之鱼$/m)
@@ -550,12 +553,18 @@ async function main() {
             `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=personal`
         )
         assert.equal(shadowrocketPersonal.status, 200, shadowrocketPersonal.body)
-        assert.match(shadowrocketPersonal.body, /^🚀 Select = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
+        assert.doesNotMatch(shadowrocketPersonal.body, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
+        assert.doesNotMatch(shadowrocketPersonal.body, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
+        assert.doesNotMatch(shadowrocketPersonal.body, /^.*= url-test,/m, 'unreferenced url-test groups are not emitted')
         assert.match(
             shadowrocketPersonal.body,
-            /^🚀 Proxies = select,PROXY,🚀 Select,/m,
-            `Proxies defaults to the builtin PROXY policy: ${shadowrocketPersonal.body.split('\n').filter(line => line.includes('Proxies =')).join(' | ')}`
+            /^🚀 Proxies = select,PROXY$/m,
+            `Proxies is trimmed to the builtin PROXY policy: ${shadowrocketPersonal.body.split('\n').filter(line => line.includes('Proxies =')).join(' | ')}`
         )
+        assert.match(shadowrocketPersonal.body, /^🤖 AI = select,PROXY$/m)
+        assert.match(shadowrocketPersonal.body, /^🪟 Microsoft = select,DIRECT,PROXY$/m)
+        assert.match(shadowrocketPersonal.body, /^🎮 Game = select,DIRECT,PROXY$/m)
+        assert.match(shadowrocketPersonal.body, /^🔌 NonstandardPort = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^DOMAIN,self\.events\.data\.microsoft\.com,DIRECT$/m)
         assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
         assert.match(shadowrocketPersonal.body, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
@@ -575,8 +584,7 @@ async function main() {
         assert.equal(shadowrocketCustom.status, 200, shadowrocketCustom.body)
         const customShadowrocketGroups = shadowrocketCustom.body.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n')
         assert.deepEqual(customShadowrocketGroups, [
-            'Proxy #2 = select,PROXY,Auto,DIRECT,Mock-SS,Mock-VMess,Mock-AnyTLS',
-            'Auto = url-test,Mock-SS,Mock-VMess,Mock-AnyTLS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150',
+            'Proxy #2 = select,PROXY',
             'SS Only = url-test,Mock-SS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150'
         ])
         const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n\n[URL Rewrite]')[0].split('\n')

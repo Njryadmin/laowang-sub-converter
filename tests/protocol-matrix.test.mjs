@@ -201,7 +201,8 @@ assert.match(shadowrocket, /^Snell = snell,example\.com,443,password=psk,obfs=ht
 assert.match(shadowrocket, /^HTTP = http,example\.com,8080,user,pass$/m)
 assert.match(shadowrocket, /^SOCKS5 = socks5,example\.com,1080,user,pass$/m)
 assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1\.1,allowInsecure=1$/m)
-assert.match(shadowrocket, /^🚀 节点选择 = select,PROXY,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS$/m, 'select group lists every Shadowrocket node with PROXY first')
+assert.match(shadowrocket, /^🚀 节点选择 = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
+assert.doesNotMatch(shadowrocket, /^🚀 节点选择 = select,.*Duplicate/, 'all-node candidate lists are trimmed out of Shadowrocket select groups')
 assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
 assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
 assert.match(shadowrocket, /^FINAL,🚀 节点选择$/m, 'MATCH becomes FINAL')
@@ -224,22 +225,28 @@ assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must refer
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
 assert.match(shadowrocketPersonal, /^FINAL,🚀 Proxies$/m)
-assert.match(
-    shadowrocketPersonal,
-    /^🚀 Proxies = select,PROXY,🚀 Select,.*,DIRECT$/m,
-    'the MATCH target group offers the builtin PROXY policy as its default option'
-)
+// Shadowrocket flattens every policy group onto one phone screen, so the
+// converter keeps the preset's group names and rules but trims each select
+// group to one or two choices: PROXY (follow the home-screen node) or
+// DIRECT,PROXY for groups that used to default to DIRECT.
+assert.match(shadowrocketPersonal, /^🚀 Proxies = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
+for (const groupName of ['🛰️ Proxy', '🤖 AI', '📲 Telegram', '🎥 Streaming', '💬 Social', '💳 Payment', '🔍 Google']) {
+    const line = shadowrocketPersonal.split('\n').find(item => item.startsWith(`${groupName} = `))
+    assert.equal(line, `${groupName} = select,PROXY`, `${groupName} is trimmed to PROXY only`)
+}
+for (const groupName of ['🪟 Microsoft', '🍎 Apple', '🎮 Game', '🔌 NonstandardPort']) {
+    const line = shadowrocketPersonal.split('\n').find(item => item.startsWith(`${groupName} = `))
+    assert.equal(line, `${groupName} = select,DIRECT,PROXY`, `${groupName} keeps DIRECT first and can flip to PROXY`)
+}
 assert.ok(
     shadowrocketPersonal.split('\n').indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
     shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/ai.list,🤖 AI'),
     'self.events.data.microsoft.com must be forced DIRECT before the AI rule-set'
 )
-assert.doesNotMatch(shadowrocketPersonal, /^(?:🪟 Microsoft|🍎 Apple|🎮 Game) = select,PROXY/m, 'DIRECT-first groups keep DIRECT as their default')
-assert.match(
-    shadowrocketPersonal,
-    /^🌐 Other = url-test,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS,url=http:\/\/www\.gstatic\.com\/generate_204,interval=300,tolerance=150$/m,
-    'url-test groups keep explicit members plus health-check options'
-)
+assert.doesNotMatch(shadowrocketPersonal, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
+assert.doesNotMatch(shadowrocketPersonal, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
+assert.doesNotMatch(shadowrocketPersonal, /^.*= url-test,/m, 'unreferenced url-test groups are not emitted')
+assert.doesNotMatch(shadowrocketPersonal, /^.+ = select,(?!PROXY$|DIRECT,PROXY$|DIRECT$|REJECT$)/m, 'every Shadowrocket select group carries one or two choices only')
 assert.ok(shadowrocketPersonal.split('\n').indexOf('FINAL,🚀 Proxies') > shadowrocketPersonal.split('\n').indexOf('AND,((PROTOCOL,UDP),(DST-PORT,443)),REJECT'))
 // Nodes whose local syntax is unknown are skipped and reported in the header.
 const shadowrocketOnlyReality = convertToTarget(nodes.filter(node => node.type === 'vless'), 'shadowrocket', { rulePreset: 'basic' })

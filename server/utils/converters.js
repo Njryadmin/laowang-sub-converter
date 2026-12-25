@@ -609,8 +609,10 @@ function convertToShadowrocket(nodes, options) {
     const names = proxies.map(proxy => proxy.name)
     const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
 
+    const terminalGroup = shadowrocketTerminalGroup(rules)
+    const simplifiedGroups = shadowrocketSimplifiedGroups(proxyGroups, rules, terminalGroup)
     const groupNameMap = new Map()
-    for (const group of proxyGroups) {
+    for (const group of simplifiedGroups) {
         const baseName = inlineName(group.name)
         let name = baseName
         let suffix = 2
@@ -620,10 +622,9 @@ function convertToShadowrocket(nodes, options) {
     }
     const policyFor = value => groupNameMap.get(value) || SHADOWROCKET_POLICY_MAP[value] || value
 
-    const terminalGroup = shadowrocketTerminalGroup(rules)
-    const groupLines = proxyGroups.map(group => shadowrocketGroupLine(
+    const groupLines = simplifiedGroups.map(group => shadowrocketGroupLine(
         groupNameMap.get(group.name),
-        { ...group, proxies: shadowrocketGroupProxies(group, terminalGroup) },
+        group,
         policyFor
     ))
     const convertedRules = shadowrocketRules(rules, ruleProviders, policyFor)
@@ -794,10 +795,20 @@ function shadowrocketSkipReason(node) {
 }
 
 // The preset's MATCH / FINAL target is the final outgoing group (e.g.
-// "🚀 Proxies" for the personal preset). Prepending the builtin PROXY policy
-// makes that group follow the node picked on Shadowrocket's home screen by
-// default, while every other candidate (Select, regional groups, DIRECT …)
-// stays selectable in the app.
+// "🚀 Proxies" for the personal preset). Shadowrocket lists every policy
+// group as a flat list on a phone, and a preset built for mihomo (a dozen
+// select groups sharing the same four or five candidates) is unreadable
+// there, so Shadowrocket output trims each select group to the one choice a
+// phone user needs while keeping every group name and rule untouched:
+// - the terminal group becomes `select,PROXY` (builtin PROXY follows the node
+//   picked on Shadowrocket's home screen);
+// - other select groups follow their original default: `select,PROXY` when it
+//   was a proxy/group/node, `select,DIRECT,PROXY` when DIRECT was first,
+//   `select,REJECT` when REJECT was first (the extra PROXY lets the user flip
+//   a direct-first group to the home node);
+// - only groups that a rule points at are emitted, so unreferenced pools such
+//   as the all-node Select group and the regional url-test groups disappear
+//   (url-test groups referenced by a rule are kept unchanged).
 function shadowrocketTerminalGroup(rules) {
     for (const rule of rules) {
         const match = /^(?:MATCH|FINAL)\s*,\s*([^,]+)/i.exec(String(rule || '').trim())
@@ -806,14 +817,68 @@ function shadowrocketTerminalGroup(rules) {
     return ''
 }
 
-function shadowrocketGroupProxies(group, terminalGroup) {
-    const proxies = Array.isArray(group.proxies) ? group.proxies : []
-    const type = SHADOWROCKET_GROUP_TYPES.has(group.type) ? group.type : 'select'
-    if (type !== 'select' || group.name !== terminalGroup) return proxies
-    return [
-        SHADOWROCKET_HOME_POLICY,
-        ...proxies.filter(proxy => proxy !== SHADOWROCKET_HOME_POLICY)
-    ]
+// The policy token a Shadowrocket rule line ends up carrying; mirrors the
+// parsing in shadowrocketRule so no referenced group is ever trimmed away.
+function shadowrocketRulePolicy(rule) {
+    const text = String(rule || '').trim()
+    if (!text) return ''
+    const type = text.split(',')[0].trim().toUpperCase()
+    const parts = text.split(',').map(part => part.trim())
+    if (type === 'MATCH' || type === 'FINAL') return parts[1] || ''
+    if (type === 'RULE-SET') return parts[2] || ''
+    if (SHADOWROCKET_LOGICAL_RULES.has(type)) {
+        const lastComma = text.lastIndexOf(',')
+        return lastComma > 0 ? text.slice(lastComma + 1).trim() : ''
+    }
+    if (SHADOWROCKET_SIMPLE_RULES.has(type)) return parts[2] || ''
+    return ''
+}
+
+// Follow the first candidate of a group until it reaches a builtin policy; a
+// node name or anything unresolvable counts as the home-screen node (PROXY).
+function shadowrocketDefaultPolicy(name, groupsByName, seen = new Set()) {
+    let current = String(name || '')
+    while (current && !seen.has(current)) {
+        seen.add(current)
+        const builtin = SHADOWROCKET_POLICY_MAP[current] || current
+        if (builtin === 'DIRECT' || builtin === 'REJECT' || builtin === SHADOWROCKET_HOME_POLICY) return builtin
+        const group = groupsByName.get(current)
+        if (!group) return SHADOWROCKET_HOME_POLICY
+        current = Array.isArray(group.proxies) && group.proxies.length ? String(group.proxies[0] || '') : ''
+    }
+    return SHADOWROCKET_HOME_POLICY
+}
+
+function shadowrocketSimplifiedGroups(proxyGroups, rules, terminalGroup) {
+    const groupsByName = new Map(proxyGroups.map(group => [group.name, group]))
+    const referenced = new Set()
+    for (const rule of rules) {
+        const policy = shadowrocketRulePolicy(rule)
+        if (policy) referenced.add(policy)
+    }
+    const simplified = []
+    for (const group of proxyGroups) {
+        const type = SHADOWROCKET_GROUP_TYPES.has(group.type) ? group.type : 'select'
+        if (type !== 'select') {
+            if (referenced.has(group.name)) simplified.push(group)
+            continue
+        }
+        if (group.name === terminalGroup) {
+            simplified.push({ ...group, proxies: [SHADOWROCKET_HOME_POLICY] })
+            continue
+        }
+        if (!referenced.has(group.name)) continue
+        const proxies = Array.isArray(group.proxies) ? group.proxies : []
+        const fallback = shadowrocketDefaultPolicy(proxies[0], groupsByName)
+        let trimmed = [SHADOWROCKET_HOME_POLICY]
+        if (fallback === 'DIRECT') {
+            trimmed = proxies.length > 1 ? ['DIRECT', SHADOWROCKET_HOME_POLICY] : ['DIRECT']
+        } else if (fallback === 'REJECT') {
+            trimmed = proxies.length > 1 ? ['REJECT', SHADOWROCKET_HOME_POLICY] : ['REJECT']
+        }
+        simplified.push({ ...group, proxies: trimmed })
+    }
+    return simplified
 }
 
 function shadowrocketGroupLine(name, group, policyFor) {
