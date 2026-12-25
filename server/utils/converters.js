@@ -85,7 +85,9 @@ function convertToClash(nodes, options, target, report) {
     }
     const proxyGroups = applied.proxyGroups
     const sniffer = clashSnifferConfig(target)
+    const hosts = clashHostsConfig(target)
     const config = {
+        ...(hosts ? { hosts } : {}),
         ...(sniffer ? { sniffer } : {}),
         dns: clashDnsConfig(target, rules, ruleProviders, proxyGroups),
         proxies,
@@ -138,7 +140,46 @@ const CLASH_DOMESTIC_DNS = [
     'https://dns.alidns.com/dns-query'
 ]
 const CLASH_BOOTSTRAP_DNS = ['223.5.5.5', '119.29.29.29']
+// Foreign resolvers. `#RULES` means "send the query through the proxy the
+// routing rules pick for this domain", so the DNS answer comes from the same
+// exit IP as the traffic it belongs to. Under fake-ip the real resolution
+// happens when the outbound connection is created, so a per-service policy
+// (`#<group>`) would pick the very same group and is therefore not emitted.
 const CLASH_PROXY_DNS = ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES']
+// The DoH resolvers of `direct-nameserver` are hostnames, so their own
+// resolution must not depend on a hijackable DNS answer: they are pinned in
+// the top-level `hosts` block (mirrors the reference template).
+const CLASH_BOOTSTRAP_HOSTS = {
+    'dns.alidns.com': ['223.5.5.5', '223.6.6.6'],
+    'doh.pub': ['120.53.53.53', '1.12.12.12']
+}
+// Sniffing LAN traffic can rewrite the destination of local services (NAS
+// panels, device discovery), so private ranges are skipped. Telegram's own DC
+// ranges are skipped as well: they carry no usable SNI, so sniffing them only
+// produces noise (mirrors the reference profile template).
+const CLASH_SNIFF_SKIP_DST = [
+    '127.0.0.0/8',
+    '10.0.0.0/8',
+    '172.16.0.0/12',
+    '192.168.0.0/16',
+    '100.64.0.0/10',
+    '169.254.0.0/16',
+    '::1/128',
+    'fc00::/7',
+    'fe80::/10',
+    '91.105.192.0/23',
+    '91.108.4.0/22',
+    '91.108.8.0/21',
+    '91.108.16.0/21',
+    '91.108.56.0/22',
+    '95.161.64.0/20',
+    '149.154.160.0/20',
+    '185.76.151.0/24',
+    '194.221.250.50/32',
+    '2001:67c:4e0::/44',
+    '2001:b28:f230::/44',
+    '2a0a:f280::/29'
+]
 // Used when the preset has no fakeip-filter / trackers rule-sets (built-in presets).
 const CLASH_STATIC_FAKE_IP_FILTER = [
     '*.lan',
@@ -167,12 +208,17 @@ function clashSnifferConfig(target) {
         enable: true,
         'force-dns-mapping': true,
         'parse-pure-ip': true,
-        'override-destination': true,
+        // mihomo's own default (config.parseSniffer: RawSniffer.OverrideDest is
+        // a plain bool, so an omitted key means false). The sniffed domain is
+        // still used for rule matching, it just does not rewrite the
+        // destination address of the connection.
+        'override-destination': false,
         sniff: {
             HTTP: { ports: [80, '8080-8880'] },
             TLS: { ports: [443, 8443] },
             QUIC: { ports: [443, 8443] }
-        }
+        },
+        'skip-dst-address': [...CLASH_SNIFF_SKIP_DST]
     }
 }
 
@@ -266,13 +312,22 @@ function clashDnsConfig(target, rules, ruleProviders, proxyGroups) {
         'direct-nameserver-follow-policy': true,
         'nameserver-policy': clashNameserverPolicy(rules, providers, proxyGroups),
         nameserver: [...CLASH_PROXY_DNS],
-        fallback: [],
-        'fallback-filter': { geoip: false },
         'prefer-h3': false,
         'respect-rules': false,
-        'use-hosts': false,
-        'use-system-hosts': false
+        // mihomo defaults both to true; keeping them false would silently drop
+        // the `hosts` block and the system hosts file.
+        'use-hosts': true,
+        'use-system-hosts': true
     }
+}
+
+// The `hosts` block pins the DoH endpoints of `direct-nameserver` to their
+// authoritative addresses. Without it, a hijacked DNS answer could point
+// `https://dns.alidns.com/dns-query` at a collector and break the encrypted
+// path (mirrors the reference profile template).
+function clashHostsConfig(target) {
+    if (!CLASH_MIHOMO_TARGETS.has(target)) return null
+    return { ...CLASH_BOOTSTRAP_HOSTS }
 }
 
 function clashLegacyDnsConfig(target) {

@@ -135,7 +135,68 @@ Base64 链接与 sing-box JSON 的 schema 是严格的，塞不进未知字段�
 
 `skipped` 表示客户端根本表达不了这个节点（节点不在输出里）；`degraded` 表示客户端能表达这个节点，但某个特性（传输方式、插件、规则类型）被降级处理。
 
-## 6. 证据分级
+## 6. Clash / mihomo 的 DNS 与嗅探
+
+### 6.1 生成的字段（mihomo 系：clashmeta / mihomo / clashverge / clashnyanpasu / flclash）
+
+| 字段 | 取值 | 依据 |
+| --- | --- | --- |
+| `dns.enable` / `ipv6` | `true` / `false` | 与 personal-rules profile 一致 |
+| `dns.enhanced-mode` | `fake-ip` | fake-ip 下域名规则才能在 TUN 模式下生效 |
+| `dns.fake-ip-filter-mode` | `blacklist` | mihomo 默认值 |
+| `dns.fake-ip-filter` | `rule-set:fakeip-filter`、`rule-set:trackers`、`+.lan`、`+.local`、`+.in-addr.arpa` | 来自预设自带的规则集；预设没有这两个规则集时退化为静态清单 |
+| `dns.default-nameserver` | `223.5.5.5`、`119.29.29.29` | 只用于解析 DoH 主机名，纯 IP 免引导 |
+| `dns.proxy-server-nameserver` | 同上 | 节点主机名的引导解析，避免「先有 DNS 还是先有节点」的循环 |
+| `dns.direct-nameserver` | `223.5.5.5`、`119.29.29.29`、`https://doh.pub/dns-query`、`https://dns.alidns.com/dns-query` | 直连出口的解析走国内 DoH |
+| `dns.direct-nameserver-follow-policy` | `true` | 让直连流量同样遵守 `nameserver-policy` |
+| `dns.nameserver-policy` | 本地域名 + 预设中路由到 DIRECT / REJECT 的规则集 → 国内 DNS | 与预设自身的规则顺序保持一致 |
+| `dns.nameserver` | `https://8.8.8.8/dns-query#RULES`、`https://1.1.1.1/dns-query#RULES` | `#RULES` = 按路由规则选代理，DNS 出口与流量出口一致 |
+| `dns.use-hosts` / `dns.use-system-hosts` | `true` / `true` | mihomo 默认值（源码 `config.RawDNS` 默认项）；写成 `false` 会让 `hosts` 与系统 hosts 全部失效 |
+| `dns.respect-rules` | `false` | 已用 `#RULES` 显式表达，无需全局开关 |
+| `dns.fallback` / `dns.fallback-filter` | **不输出** | 源码 `parseDNS` 只有在 `fallback` 非空时才解析 `fallback-filter`，输出空数组属于无效配置 |
+| `hosts`（顶层） | `dns.alidns.com` → `223.5.5.5` / `223.6.6.6`；`doh.pub` → `120.53.53.53` / `1.12.12.12` | 把 `direct-nameserver` 的 DoH 端点钉死在权威地址，避免被劫持的解析结果指向采集端 |
+| `sniffer.override-destination` | `false` | mihomo 源码 `RawSniffer.OverrideDest` 是普通 bool，省略即 `false`；官方 wiki 文案写「默认为 true」与源码不符 |
+| `sniffer.skip-dst-address` | 私有网段 + Telegram DC 网段 | 嗅探内网流量会改写 NAS / 设备发现类连接的目的地址；Telegram DC 无可用 SNI |
+
+Stash / 经典 Clash 走 `clashLegacyDnsConfig()`：保守的 fake-ip + `fallback` / `fallback-filter` 组合，不输出 mihomo 专有键（`fake-ip-filter-mode`、`use-hosts`、`hosts`、`sniffer`）。
+
+### 6.2 与参考模板的差异（及原因）
+
+参考模板（用户提供的 mihomo DNS 分流模板）与本项目生成结果的对齐情况：
+
+| 参考模板 | 本项目 | 说明 |
+| --- | --- | --- |
+| `use-hosts` / `use-system-hosts` 省略（默认 true） | 显式 `true` | 对齐默认值 |
+| `hosts` 钉扎 `dns.alidns.com` / `doh.pub` | 同样钉扎（不含 IPv6，因为 `ipv6: false`） | 对齐；模板里的 `services.googleapis.cn` 别名没有采用，它与 DNS 正确性无关，且会让本应直连的 Google 域名被强制改写 |
+| `fake-ip-filter: ['*', rule-set:cn, ...]` | `rule-set:fakeip-filter`、`rule-set:trackers` + 本地域名 | **不抄 `'*'`**：blacklist 模式下 `'*'` 匹配所有域名，等于关掉 fake-ip；参考模板靠后面的 rule-set 兜底，而本项目的规则集来自预设，不能假定存在 |
+| `nameserver: tcp://1.1.1.1#默认代理` 等 | `https://8.8.8.8/dns-query#RULES` 等 | 用加密 DoH 代替明文 DNS-over-TCP |
+| `nameserver-policy` 的 `'*': system` | 不设 `'*'` | 模板用「system + 逐服务覆盖」，前提是逐服务清单穷举；本项目改为「默认走境外 DoH（经代理），国内规则集单独指到国内 DNS」，覆盖面不依赖穷举 |
+| `nameserver-policy` 的逐服务策略（`rule-set:ai`、`rule-set:youtube` …） | 不输出逐服务策略 | fake-ip 下真实解析发生在建连时，`#RULES` 已经让 DNS 走到与流量相同的策略组；逐服务策略只会在规则集重叠时引入不一致 |
+| `sniffer.override-destination: false` | `false` | 对齐 |
+| `sniffer.skip-domain`（`Mijia Cloud`、`+.push.apple.com`） | 不输出 | 与订阅者无关的个人条目，不能写进通用生成器 |
+
+### 6.3 规则集缺口
+
+参考模板里引用的规则集名与本项目实际使用的 `personal-rules` 规则集**不是同一套命名**，无法 1:1 抄写：
+
+- 模板的 fake-ip-filter 侧：`cn`、`geolocation-cn`、`microsoft_cn`、`games_cn`、`apple_cn`、`nvidia_cn`、`synology`、`private`、`fakeip_filter`、`connectcheck`、`googlefcm`。
+- 模板的 per-service 侧：`douyin`、`ai`、`youtube`、`google`、`telegram`、`github`、`tiktok`、`twitter`、`meta`、`netflix`、`cryptocurrency`。
+- `personal-rules/dist/rules/` 实际提供：`ads`、`ads-lite`、`adult`、`ai`、`apple`、`cn`、`cn-lite`、`cnip`、`fakeip-filter`、`games`、`google`、`media`、`microsoft`、`networktest`、`payment`、`private`、`proxy`、`proxy-extra`、`social`、`telegram`、`trackers`。
+
+因此本项目的 DNS 策略**从预设自身的 `rules` 推导**：凡是路由到 DIRECT / REJECT 的 `RULE-SET` 才进 `nameserver-policy` 的国内 DNS，其余交给 `#RULES`。模板中 `geolocation-cn`、`nvidia_cn`、`synology`、`netflix` 等条目在当前规则集里没有对应文件，若后续要复刻模板的逐服务策略，需要先在 personal-rules 里补齐这些规则集。
+
+### 6.4 实测证据
+
+- `mihomo -t`（v1.19.36）对生成的 `personal` 配置校验通过；`hosts` / `sniffer` / `dns` 三段均被接受。
+- 用本地文件型 rule-provider 启动真实 mihomo 后查询 DNS：
+  - `www.google.com`、`github.com`、`www.baidu.com` → `198.18.0.x`（fake-IP，正常）。
+  - `www.cmbchina.com` → `58.33.159.53`（命中 `fakeip-filter`，走国内 DNS 返回真实 CDN 地址）。
+  - `test.local` → NXDOMAIN（`+.local` 命中 fake-ip-filter，不下发 fake-IP）。
+  - 运行日志无 DNS 报错。
+- DoH 端点连通性实测：`doh.pub` @ `120.53.53.53` / `1.12.12.12` 返回 HTTP 200；`dns.alidns.com` @ `223.5.5.5` / `223.6.6.6` 返回 HTTP 400（服务器可达，仅要求标准 `dns-message` 报文）。
+- `#RULES` 生效证据：日志出现 `[TCP] dial 🚀 Proxies (match Match/) mihomo --> 8.8.8.8:443`，即 DoH 查询确实交给了规则引擎并命中 `MATCH` 策略组。
+
+## 7. 证据分级
 
 | 家族 | 证据来源 | 级别 |
 | --- | --- | --- |
@@ -151,12 +212,13 @@ Base64 链接与 sing-box JSON 的 schema 是严格的，塞不进未知字段�
 
 - iOS 上的 Shadowrocket、Quantumult X、Loon **没有在真机上验证过**，相关输出依据手册与社区配置样本推断。
 - sing-box 生成的配置已用官方 `sing-box check`（v1.14.11）校验通过，但**没有在真实客户端里跑过**。
-- mihomo 系生成的 YAML 已通过 mihomo 内核 `-t` 校验（含 `personal` 模板），**逐域名 DNS 分流结果未在真机上验证**。
+- mihomo 系生成的 YAML 已通过 mihomo 内核 `-t` 校验（含 `personal` 模板），并已在本机用真实 mihomo 进程验证 DNS 分层行为（fake-IP、国内 DNS、`+.local`），详见 6.4；**代理出口下的逐域名分流仍未在路由器真机上验证**。
 
-## 7. 已知限制与待办
+## 8. 已知限制与待办
 
 - **Surge 的 TUIC v5**：Surge 只支持 TUIC v4（token），v5 节点会被跳过。是否可以用别的字段表达 v5，待拿到官方手册后确认。
 - **Shadowrocket 的 SSR 本地语法**：官方文档的 `[Proxy]` 本地语法没有 SSR；分享链接模式包含 SSR，CONF 模板模式跳过并上报。等官方补上本地语法后再补齐。
 - **经典 Clash 的规则模板**：`personal` 预设的 32 条 `RULE-SET` 与 1 条逻辑规则在 `clash` 上被丢弃，目前只写进 `# Degraded:` 计数，没有等价的内联替代。
 - **sing-box 的 `OR` / `NOT` 规则**：sing-box 1.11 移除了逻辑字段，这两类规则无法表达，只能丢弃并上报。
+- **参考模板的逐服务 DNS 策略未落地**：`nameserver-policy` 的 per-service 策略需要 personal-rules 补齐 `geolocation-cn`、`nvidia_cn`、`synology`、`netflix`、`tiktok`、`twitter`、`meta`、`cryptocurrency`、`github`、`douyin`、`connectcheck`、`googlefcm` 等规则集；当前策略从预设自身的 `rules` 推导（详见 6.3）。
 - **各客户端真机验证**：Surge / Surfboard / Quantumult X / Loon / Shadowrocket / sing-box 系客户端都还没在真机上跑过完整配置，后续应逐个客户端导入验证。

@@ -119,22 +119,31 @@ for (const target of TARGET_DEFINITIONS) {
                 ...Object.fromEntries(DIRECT_RULE_SETS.map(name => [`rule-set:${name}`, DOMESTIC_DNS]))
             })
             assert.deepEqual(dns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
-            assert.deepEqual(dns.fallback, [])
-            assert.deepEqual(dns['fallback-filter'], { geoip: false })
+            // No fallback servers are configured, so mihomo ignores
+            // fallback-filter entirely; emitting it would be dead config.
+            assert.equal(dns.fallback, undefined)
+            assert.equal(dns['fallback-filter'], undefined)
             assert.equal(dns['prefer-h3'], false)
             assert.equal(dns['respect-rules'], false)
-            assert.equal(dns['use-hosts'], false)
-            assert.equal(dns['use-system-hosts'], false)
+            assert.equal(dns['use-hosts'], true)
+            assert.equal(dns['use-system-hosts'], true)
+            // The DoH endpoints of direct-nameserver are pinned in `hosts`.
+            assert.deepEqual(config.hosts, {
+                'dns.alidns.com': ['223.5.5.5', '223.6.6.6'],
+                'doh.pub': ['120.53.53.53', '1.12.12.12']
+            })
 
             const sniffer = config.sniffer
             assert.ok(sniffer, `${target.id} should emit sniffer`)
             assert.equal(sniffer.enable, true)
             assert.equal(sniffer['force-dns-mapping'], true)
             assert.equal(sniffer['parse-pure-ip'], true)
-            assert.equal(sniffer['override-destination'], true)
+            assert.equal(sniffer['override-destination'], false)
             assert.deepEqual(sniffer.sniff.HTTP.ports, [80, '8080-8880'])
             assert.deepEqual(sniffer.sniff.TLS.ports, [443, 8443])
             assert.deepEqual(sniffer.sniff.QUIC.ports, [443, 8443])
+            assert.ok(sniffer['skip-dst-address'].includes('192.168.0.0/16'))
+            assert.ok(sniffer['skip-dst-address'].includes('149.154.160.0/20'))
         } else {
             // Stash / classic Clash keep the conservative fake-ip + fallback-filter block.
             assert.equal(config.sniffer, undefined, `${target.id} should not emit mihomo sniffer`)

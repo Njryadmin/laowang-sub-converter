@@ -213,11 +213,25 @@ async function main() {
         assert.equal(clashConfig.sniffer.enable, true)
         assert.equal(clashConfig.sniffer['force-dns-mapping'], true)
         assert.equal(clashConfig.sniffer['parse-pure-ip'], true)
-        assert.equal(clashConfig.sniffer['override-destination'], true)
+        assert.equal(clashConfig.sniffer['override-destination'], false)
         assert.deepEqual(clashConfig.sniffer.sniff, {
             HTTP: { ports: [80, '8080-8880'] },
             TLS: { ports: [443, 8443] },
             QUIC: { ports: [443, 8443] }
+        })
+        assert.ok(
+            clashConfig.sniffer['skip-dst-address'].includes('192.168.0.0/16'),
+            'sniffer must skip private destination ranges'
+        )
+        assert.ok(
+            clashConfig.sniffer['skip-dst-address'].includes('149.154.160.0/20'),
+            'sniffer must skip the Telegram DC ranges'
+        )
+        // The DoH endpoints of direct-nameserver are pinned, so a hijacked DNS
+        // answer cannot redirect the encrypted DNS path.
+        assert.deepEqual(clashConfig.hosts, {
+            'dns.alidns.com': ['223.5.5.5', '223.6.6.6'],
+            'doh.pub': ['120.53.53.53', '1.12.12.12']
         })
         const clashDns = clashConfig.dns
         assert.equal(clashDns.enable, true)
@@ -255,12 +269,14 @@ async function main() {
         }
         assert.equal(clashDns['nameserver-policy']['rule-set:ai'], undefined, 'proxied rule-sets must not use domestic DNS')
         assert.deepEqual(clashDns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
-        assert.deepEqual(clashDns.fallback, [])
-        assert.deepEqual(clashDns['fallback-filter'], { geoip: false })
+        // No fallback servers are configured, so mihomo ignores fallback-filter
+        // entirely; emitting it would be dead configuration.
+        assert.equal(clashDns.fallback, undefined)
+        assert.equal(clashDns['fallback-filter'], undefined)
         assert.equal(clashDns['prefer-h3'], false)
         assert.equal(clashDns['respect-rules'], false)
-        assert.equal(clashDns['use-hosts'], false)
-        assert.equal(clashDns['use-system-hosts'], false)
+        assert.equal(clashDns['use-hosts'], true)
+        assert.equal(clashDns['use-system-hosts'], true)
 
         const invalidConvertTarget = await request(appPort, 'GET', `/api/convert?target=unknown&url=${encodeURIComponent(sub1)}`)
         assert.equal(invalidConvertTarget.status, 400)

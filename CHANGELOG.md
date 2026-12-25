@@ -53,6 +53,28 @@ conversion reports.
 - `README.md` / `README_EN.md` updated for the new preset count, the
   sing-box rule-template support and the reporting mechanism, and now link
   to `docs/protocol-support.md`.
+- Clash / mihomo DNS block corrected against the mihomo official documentation
+  and the reference profile template:
+  - `dns.use-hosts` and `dns.use-system-hosts` changed from `false` to `true`
+    (mihomo's own defaults). With `use-hosts: false` the top-level `hosts`
+    block was silently ignored.
+  - A top-level `hosts` block now pins the DoH endpoints used by
+    `direct-nameserver` (`dns.alidns.com`, `doh.pub`) to their authoritative
+    addresses, so a hijacked DNS answer can no longer redirect the encrypted
+    DNS path.
+  - The empty `fallback: []` and its `fallback-filter` were removed: mihomo
+    only parses `fallback-filter` when at least one fallback server exists
+    (`config.parseDNS`), so both were dead configuration.
+- Clash / mihomo sniffer corrected: `override-destination` changed from `true`
+  to `false` (mihomo's `RawSniffer.OverrideDest` is a plain bool, so an
+  omitted key means `false`; the official wiki text claiming `true` as the
+  default contradicts the source), and `skip-dst-address` now skips the
+  private ranges plus the Telegram DC ranges so sniffing cannot rewrite the
+  destination of LAN services.
+- `docs/protocol-support.md` gained a section on the generated DNS / sniffer
+  configuration, the differences against the reference template, the
+  rule-set gap between the template and `personal-rules`, and the measured
+  behaviour of the real mihomo process.
 
 ### Notes for existing deployments
 
