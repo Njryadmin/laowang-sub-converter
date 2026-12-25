@@ -290,7 +290,7 @@ async function main() {
         assert.ok(personalPreset, 'bundled personal preset should be listed')
         assert.equal(personalPreset.hasRuleProviders, true)
         assert.equal(personalPreset.groupCount, 22, 'bundled personal preset should expose 22 groups')
-        assert.equal(personalPreset.ruleCount, 38, 'bundled personal preset should expose 38 rules')
+        assert.equal(personalPreset.ruleCount, 39, 'bundled personal preset should expose 39 rules')
 
         const exampleFile = JSON.parse(fs.readFileSync('rules.example.json', 'utf8'))
         assert.ok(exampleFile.presets['my-rules'].groups.length > 0, 'rules.example.json should stay valid')
@@ -513,15 +513,19 @@ async function main() {
         assert.match(shadowrocketPreset.body, /^\[Proxy\]$/m)
         assert.match(shadowrocketPreset.body, /^\[Proxy Group\]$/m)
         assert.match(shadowrocketPreset.body, /^\[Rule\]$/m)
-        assert.match(shadowrocketPreset.body, /^dns-server = 223\.5\.5\.5, 119\.29\.29\.29$/m)
+        assert.match(shadowrocketPreset.body, /^dns-server = https:\/\/doh\.pub\/dns-query,https:\/\/dns\.alidns\.com\/dns-query,223\.5\.5\.5,119\.29\.29\.29$/m)
         assert.match(shadowrocketPreset.body, /^fallback-dns-server = https:\/\/1\.1\.1\.1\/dns-query#proxy$/m)
-        assert.match(shadowrocketPreset.body, /^direct-dns-server = https:\/\/223\.5\.5\.5\/dns-query$/m)
-        assert.match(shadowrocketPreset.body, /^proxy-dns-server = 223\.5\.5\.5$/m)
+        assert.match(shadowrocketPreset.body, /^tun-excluded-routes = .*192\.168\.0\.0\/16.*$/m)
         assert.match(shadowrocketPreset.body, /^ipv6 = false$/m)
-        assert.match(shadowrocketPreset.body, /^private-ip-answer = false$/m)
+        assert.match(shadowrocketPreset.body, /^prefer-ipv6 = false$/m)
+        assert.match(shadowrocketPreset.body, /^dns-direct-system = false$/m)
+        assert.match(shadowrocketPreset.body, /^dns-direct-fallback-proxy = true$/m)
+        assert.match(shadowrocketPreset.body, /^private-ip-answer = true$/m)
+        assert.doesNotMatch(shadowrocketPreset.body, /^(?:direct|proxy)-dns-server =/m)
         assert.match(shadowrocketPreset.body, new RegExp(`^Mock-SS = ss,127\\.0\\.0\\.1,${onlineA.port},password=password,method=aes-256-gcm$`, 'm'))
         assert.match(shadowrocketPreset.body, /^Mock-AnyTLS = anytls,127\.0\.0\.1,/m)
         assert.match(shadowrocketPreset.body, /^🚀 节点选择 = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
+        assert.match(shadowrocketPreset.body, /^🐟 漏网之鱼 = select,PROXY,🚀 节点选择,🎯 全球直连$/m, 'the MATCH target group defaults to the builtin PROXY policy')
         assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,🤖 AI 服务$/m)
         assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,🎯 全球直连,no-resolve$/m)
         assert.match(shadowrocketPreset.body, /^FINAL,🐟 漏网之鱼$/m)
@@ -544,9 +548,20 @@ async function main() {
         )
         assert.equal(shadowrocketPersonal.status, 200, shadowrocketPersonal.body)
         assert.match(shadowrocketPersonal.body, /^🚀 Select = select,Mock-SS,Mock-VMess,Mock-AnyTLS$/m)
+        assert.match(
+            shadowrocketPersonal.body,
+            /^🚀 Proxies = select,PROXY,🚀 Select,/m,
+            `Proxies defaults to the builtin PROXY policy: ${shadowrocketPersonal.body.split('\n').filter(line => line.includes('Proxies =')).join(' | ')}`
+        )
+        assert.match(shadowrocketPersonal.body, /^DOMAIN,self\.events\.data\.microsoft\.com,DIRECT$/m)
         assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/raw\.githubusercontent\.com\/Njryadmin\/personal-rules\/main\/dist\/rules\/ai\.list,🤖 AI$/m)
         assert.match(shadowrocketPersonal.body, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
         assert.match(shadowrocketPersonal.body, /^FINAL,🚀 Proxies$/m)
+        assert.ok(
+            shadowrocketPersonal.body.indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
+            shadowrocketPersonal.body.indexOf('dist/rules/ai.list,🤖 AI'),
+            'the Microsoft telemetry domain must be DIRECT before the AI rule-set'
+        )
         assert.doesNotMatch(shadowrocketPersonal.body, /^RULE-SET,(?!https?:)/m, 'RULE-SET rules should reference provider URLs')
 
         const shadowrocketCustom = await request(
@@ -557,15 +572,15 @@ async function main() {
         assert.equal(shadowrocketCustom.status, 200, shadowrocketCustom.body)
         const customShadowrocketGroups = shadowrocketCustom.body.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n')
         assert.deepEqual(customShadowrocketGroups, [
-            'Proxy = select,Auto,DIRECT,Mock-SS,Mock-VMess,Mock-AnyTLS',
+            'Proxy #2 = select,PROXY,Auto,DIRECT,Mock-SS,Mock-VMess,Mock-AnyTLS',
             'Auto = url-test,Mock-SS,Mock-VMess,Mock-AnyTLS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150',
             'SS Only = url-test,Mock-SS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150'
         ])
         const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n')
         assert.deepEqual(customShadowrocketRules, [
-            'RULE-SET,https://example.com/custom.list,Proxy',
+            'RULE-SET,https://example.com/custom.list,Proxy #2',
             'DOMAIN-SUFFIX,example.com,SS Only',
-            'FINAL,Proxy'
+            'FINAL,Proxy #2'
         ])
 
         // A malformed custom file must never break preset listing or conversion.

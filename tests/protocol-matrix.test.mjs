@@ -157,12 +157,15 @@ for (const target of TARGET_DEFINITIONS) {
         assert.match(output, /^\[Proxy\]$/m, 'shadowrocket CONF should define [Proxy]')
         assert.match(output, /^\[Proxy Group\]$/m, 'shadowrocket CONF should define [Proxy Group]')
         assert.match(output, /^\[Rule\]$/m, 'shadowrocket CONF should define [Rule]')
-        assert.match(output, /^dns-server = 223\.5\.5\.5, 119\.29\.29\.29$/m, 'shadowrocket [General] should set dns-server')
+        assert.match(output, /^dns-server = https:\/\/doh\.pub\/dns-query,https:\/\/dns\.alidns\.com\/dns-query,223\.5\.5\.5,119\.29\.29\.29$/m, 'shadowrocket [General] should prefer domestic DoH with plain fallback')
         assert.match(output, /^fallback-dns-server = https:\/\/1\.1\.1\.1\/dns-query#proxy$/m, 'shadowrocket [General] should set fallback-dns-server via proxy')
-        assert.match(output, /^direct-dns-server = https:\/\/223\.5\.5\.5\/dns-query$/m, 'shadowrocket [General] should set direct-dns-server')
-        assert.match(output, /^proxy-dns-server = 223\.5\.5\.5$/m, 'shadowrocket [General] should set proxy-dns-server')
+        assert.match(output, /^tun-excluded-routes = .*192\.168\.0\.0\/16.*$/m, 'shadowrocket [General] should exclude private ranges from TUN')
         assert.match(output, /^ipv6 = false$/m, 'shadowrocket [General] should disable IPv6')
-        assert.match(output, /^private-ip-answer = false$/m, 'shadowrocket [General] should disable private IP answers')
+        assert.match(output, /^prefer-ipv6 = false$/m, 'shadowrocket [General] should not prefer IPv6')
+        assert.match(output, /^dns-direct-system = false$/m, 'shadowrocket [General] should not resolve direct domains via system DNS')
+        assert.match(output, /^dns-direct-fallback-proxy = true$/m, 'shadowrocket [General] should retry failed direct lookups via proxy')
+        assert.match(output, /^private-ip-answer = true$/m, 'shadowrocket [General] should accept private IP answers for LAN domains')
+        assert.doesNotMatch(output, /^(?:direct|proxy)-dns-server =/m, 'shadowrocket [General] should only carry documented DNS keys')
         assert.ok(output.split('\n').every(line => !line.startsWith('undefined')), 'shadowrocket CONF should not start a line with undefined')
         assert.doesNotMatch(output, /^SSR = /m, 'SSR has no Shadowrocket local node syntax')
         assert.doesNotMatch(output, /^VLESS-Reality = /m, 'VLESS Reality has no Shadowrocket local node syntax')
@@ -195,7 +198,7 @@ assert.match(shadowrocket, /^Snell = snell,example\.com,443,password=psk,obfs=ht
 assert.match(shadowrocket, /^HTTP = http,example\.com,8080,user,pass$/m)
 assert.match(shadowrocket, /^SOCKS5 = socks5,example\.com,1080,user,pass$/m)
 assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1\.1,allowInsecure=1$/m)
-assert.match(shadowrocket, /^🚀 节点选择 = select,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS$/m, 'select group lists every Shadowrocket node')
+assert.match(shadowrocket, /^🚀 节点选择 = select,PROXY,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS$/m, 'select group lists every Shadowrocket node with PROXY first')
 assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
 assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
 assert.match(shadowrocket, /^FINAL,🚀 节点选择$/m, 'MATCH becomes FINAL')
@@ -214,6 +217,17 @@ assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must refer
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
 assert.match(shadowrocketPersonal, /^FINAL,🚀 Proxies$/m)
+assert.match(
+    shadowrocketPersonal,
+    /^🚀 Proxies = select,PROXY,🚀 Select,.*,DIRECT$/m,
+    'the MATCH target group offers the builtin PROXY policy as its default option'
+)
+assert.ok(
+    shadowrocketPersonal.split('\n').indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
+    shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://raw.githubusercontent.com/Njryadmin/personal-rules/main/dist/rules/ai.list,🤖 AI'),
+    'self.events.data.microsoft.com must be forced DIRECT before the AI rule-set'
+)
+assert.doesNotMatch(shadowrocketPersonal, /^(?:🪟 Microsoft|🍎 Apple|🎮 Game) = select,PROXY/m, 'DIRECT-first groups keep DIRECT as their default')
 assert.match(
     shadowrocketPersonal,
     /^🌐 Other = url-test,Duplicate,Duplicate #2,Trojan,Hysteria2,TUIC,Snell,HTTP,SOCKS5,AnyTLS,url=http:\/\/www\.gstatic\.com\/generate_204,interval=300,tolerance=150$/m,

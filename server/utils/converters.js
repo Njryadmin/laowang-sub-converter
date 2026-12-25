@@ -542,25 +542,43 @@ const SHADOWROCKET_SIMPLE_RULES = new Set([
 ])
 const SHADOWROCKET_LOGICAL_RULES = new Set(['AND', 'OR', 'NOT'])
 const SHADOWROCKET_TEST_URL = 'http://www.gstatic.com/generate_204'
-// Global DNS policy for [General]: mainland resolvers answer direct and local
-// (IP/GEOIP) lookups, Cloudflare DoH over the proxy is the fallback, node
-// hostnames resolve through 223.5.5.5, and IPv6 / private-IP answers are turned
-// off so traffic cannot bypass the rule set.
+// Global [General] policy, aligned with the Shadowrocket field reference
+// (GMOogway/shadowrocket-rules docs/01.shadowrocket_configure.md) and the
+// zuluion/ShadowRocket-Template-Rule-Config template:
+// - skip-proxy hands these ranges to the TUN interface; tun-excluded-routes
+//   keeps private ranges out of the TUN interface (only TCP is handled there);
+// - dns-server overrides the system resolver with domestic DoH first and plain
+//   domestic DNS as a fallback, fallback-dns-server retries through Cloudflare
+//   DoH over the proxy when none of them answer, dns-direct-fallback-proxy lets
+//   direct domains that fail to resolve retry through the proxy, and
+//   dns-direct-system stays off so direct lookups do not silently fall back to
+//   the system resolver;
+// - ipv6 / prefer-ipv6 stay off; private-ip-answer is enabled so answers that
+//   legitimately point at RFC1918 addresses (router / NAS domains) are not
+//   treated as DNS hijacking and forced through the proxy.
 const SHADOWROCKET_GENERAL_LINES = [
     'bypass-system = true',
     'skip-proxy = localhost,127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10,*.local',
-    'dns-server = 223.5.5.5, 119.29.29.29',
+    'tun-excluded-routes = 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 255.255.255.255/32, 239.255.255.250/32',
+    'dns-server = https://doh.pub/dns-query,https://dns.alidns.com/dns-query,223.5.5.5,119.29.29.29',
     'fallback-dns-server = https://1.1.1.1/dns-query#proxy',
-    'direct-dns-server = https://223.5.5.5/dns-query',
-    'proxy-dns-server = 223.5.5.5',
     'ipv6 = false',
-    'private-ip-answer = false'
+    'prefer-ipv6 = false',
+    'dns-direct-system = false',
+    'dns-direct-fallback-proxy = true',
+    'private-ip-answer = true'
 ]
+// Shadowrocket builtin policies. PROXY forwards through whichever node is
+// selected on the app's home screen ("PROXY：代理。通过首页正在使用的代理服务器转发流量").
+const SHADOWROCKET_HOME_POLICY = 'PROXY'
+const SHADOWROCKET_BUILTIN_POLICIES = ['DIRECT', 'REJECT', SHADOWROCKET_HOME_POLICY]
 
 function convertToShadowrocket(nodes, options) {
     const presetId = options.rulePreset || 'basic'
     const keptNodes = filterPresetNodes(nodes, presetId)
-    const usedNames = new Set()
+    // Reserve the builtin policy names so a node or group called PROXY /
+    // DIRECT / REJECT can never shadow a builtin (it gets a " #2" suffix).
+    const usedNames = new Set(SHADOWROCKET_BUILTIN_POLICIES.map(name => name.toLocaleLowerCase()))
     const proxies = []
     const skipped = new Map()
 
@@ -594,7 +612,12 @@ function convertToShadowrocket(nodes, options) {
     }
     const policyFor = value => groupNameMap.get(value) || SHADOWROCKET_POLICY_MAP[value] || value
 
-    const groupLines = proxyGroups.map(group => shadowrocketGroupLine(groupNameMap.get(group.name), group, policyFor))
+    const terminalGroup = shadowrocketTerminalGroup(rules)
+    const groupLines = proxyGroups.map(group => shadowrocketGroupLine(
+        groupNameMap.get(group.name),
+        { ...group, proxies: shadowrocketGroupProxies(group, terminalGroup) },
+        policyFor
+    ))
     const convertedRules = shadowrocketRules(rules, ruleProviders, policyFor)
 
     const header = [
@@ -757,6 +780,29 @@ function shadowrocketSkipReason(node) {
     if (node.type === 'tuic') return 'TUIC v4'
     if (node.type === 'ss') return 'SS plugin'
     return String(node.type || 'unknown').toUpperCase()
+}
+
+// The preset's MATCH / FINAL target is the final outgoing group (e.g.
+// "🚀 Proxies" for the personal preset). Prepending the builtin PROXY policy
+// makes that group follow the node picked on Shadowrocket's home screen by
+// default, while every other candidate (Select, regional groups, DIRECT …)
+// stays selectable in the app.
+function shadowrocketTerminalGroup(rules) {
+    for (const rule of rules) {
+        const match = /^(?:MATCH|FINAL)\s*,\s*([^,]+)/i.exec(String(rule || '').trim())
+        if (match) return match[1].trim()
+    }
+    return ''
+}
+
+function shadowrocketGroupProxies(group, terminalGroup) {
+    const proxies = Array.isArray(group.proxies) ? group.proxies : []
+    const type = SHADOWROCKET_GROUP_TYPES.has(group.type) ? group.type : 'select'
+    if (type !== 'select' || group.name !== terminalGroup) return proxies
+    return [
+        SHADOWROCKET_HOME_POLICY,
+        ...proxies.filter(proxy => proxy !== SHADOWROCKET_HOME_POLICY)
+    ]
 }
 
 function shadowrocketGroupLine(name, group, policyFor) {

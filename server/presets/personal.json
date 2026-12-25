@@ -581,6 +581,7 @@
         "RULE-SET,adult-cdn,REJECT",
         "RULE-SET,networktest,DIRECT",
         "RULE-SET,networktest-cdn,DIRECT",
+        "DOMAIN,self.events.data.microsoft.com,DIRECT",
         "RULE-SET,ai,🤖 AI",
         "RULE-SET,ai-cdn,🤖 AI",
         "RULE-SET,telegram,📲 Telegram",
