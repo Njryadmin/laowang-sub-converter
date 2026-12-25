@@ -135,36 +135,43 @@ const healthView = fs.readFileSync(new URL('../src/views/HealthCheck.vue', impor
 assert.match(healthView, /currentFilter\.value = 'all'/, 'health checks should reset stale result filters')
 
 const presetOptions = toRulePresetOptions([
-    { id: 'basic', name: 'Basic' },
     { id: 'personal', name: 'Personal' },
     { id: 'my-rules', name: 'My Rules', description: 'custom preset' },
     { id: '', name: 'ignored' }
 ])
-assert.deepEqual(presetOptions.map(option => option.value), ['basic', 'personal', 'my-rules'])
-assert.equal(presetOptions[0].label, '基础兼容规则')
-assert.equal(presetOptions[1].label, RULE_PRESET_LABELS.personal)
-assert.equal(presetOptions[2].label, 'My Rules')
+assert.deepEqual(presetOptions.map(option => option.value), ['personal', 'my-rules'])
+assert.equal(presetOptions[0].label, RULE_PRESET_LABELS.personal)
+assert.equal(presetOptions[1].label, 'My Rules')
 assert.equal(toRulePresetOptions(null).length, FALLBACK_RULE_PRESETS.length)
-assert.equal(rulePresetLabel('basic', []), '基础兼容规则')
+assert.equal(rulePresetLabel('personal', []), RULE_PRESET_LABELS.personal)
 assert.equal(rulePresetLabel('my-rules', presetOptions), 'My Rules')
 assert.equal(rulePresetLabel('unknown-id', presetOptions), 'unknown-id')
+assert.equal(rulePresetLabel('', []), RULE_PRESET_LABELS.personal)
 
-// Rule presets are available to YAML targets and to Shadowrocket, which
-// switches from Base64 share links to a CONF profile when a preset is used.
+// Rule presets are available to the clients whose family understands rule
+// templates: every YAML target (mihomo family, Stash, classic Clash), every
+// sing-box target and Shadowrocket, which switches from Base64 share links to
+// a CONF profile when a preset is used.
 assert.equal(supportsRulePreset('clashmeta'), true)
+assert.equal(supportsRulePreset('clash'), true)
+assert.equal(supportsRulePreset('stash'), true)
+assert.equal(supportsRulePreset('singbox'), true)
+assert.equal(supportsRulePreset('hiddify'), true)
 assert.equal(supportsRulePreset('shadowrocket'), true)
 assert.equal(supportsRulePreset('surge'), false)
-assert.equal(supportsRulePreset('singbox'), false)
-assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'standard' }).extension, 'conf')
+assert.equal(supportsRulePreset('quantumultx'), false)
+assert.equal(supportsRulePreset('loon'), false)
+assert.equal(supportsRulePreset('v2rayn'), false)
+assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'personal' }).extension, 'conf')
 assert.equal(outputInfoForTarget('shadowrocket').extension, 'txt')
-assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'basic' }).format, 'conf')
-assert.equal(outputInfoForTarget('mihomo', { rulePreset: 'standard' }).format, 'yaml')
+assert.equal(outputInfoForTarget('shadowrocket', { rulePreset: 'personal' }).format, 'conf')
+assert.equal(outputInfoForTarget('mihomo', { rulePreset: 'personal' }).format, 'yaml')
 
 const fetchedOptions = await loadRulePresetOptions(async () => ({
     ok: true,
-    json: async () => [{ id: 'standard', name: 'Standard' }, { id: 'my-rules', name: 'My Rules' }]
+    json: async () => [{ id: 'personal', name: 'Personal' }, { id: 'my-rules', name: 'My Rules' }]
 }))
-assert.deepEqual(fetchedOptions.map(option => option.value), ['standard', 'my-rules'])
+assert.deepEqual(fetchedOptions.map(option => option.value), ['personal', 'my-rules'])
 const fallbackOptions = await loadRulePresetOptions(async () => {
     throw new Error('offline')
 })
@@ -185,7 +192,7 @@ for (const view of ['../src/views/Converter.vue', '../src/views/Merge.vue']) {
 }
 for (const view of ['../src/components/AdvancedOptions.vue', '../src/views/Merge.vue']) {
     const source = fs.readFileSync(new URL(view, import.meta.url), 'utf8')
-    assert.match(source, /仅 YAML \/ Shadowrocket/, `${view} should mention Shadowrocket in the disabled hint`)
+    assert.match(source, /仅 YAML \/ sing-box JSON \/ Shadowrocket/, `${view} should mention the rule-template clients in the disabled hint`)
 }
 const resultPanel = fs.readFileSync(new URL('../src/components/ResultPanel.vue', import.meta.url), 'utf8')
 assert.match(resultPanel, /outputInfoForTarget/, 'ResultPanel should derive the download extension from the output format')

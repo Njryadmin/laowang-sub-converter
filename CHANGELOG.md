@@ -4,6 +4,67 @@ All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-26
+
+Protocol capability alignment, rule-preset consolidation and explicit
+conversion reports.
+
+### Added
+
+- Rule-template support for the six sing-box-family targets (`singbox`,
+  `hiddify`, `nekobox`, `sfa`, `sfi`, `sfm`): a Clash-syntax preset is
+  translated into sing-box `route.rules` plus `route.rule_set` (remote
+  binary `.srs` rule-sets published by Njryadmin/personal-rules and served
+  through jsDelivr), with one selector / urltest outbound per policy group.
+- sing-box snell outbound support, following the official documentation
+  (https://sing-box.sagernet.org/configuration/outbound/snell/). Only Snell
+  v4 and v6 are accepted; any other version, or an obfuscation mode the
+  client cannot express, is skipped and reported.
+- `docs/protocol-support.md`: the support matrix for 21 targets x protocols x
+  families, the sing-box rule-mapping table, the report format and the
+  evidence grading per family.
+
+### Changed
+
+- Built-in rule presets reduced from six to one. The five inline presets
+  `basic`, `standard`, `developer`, `gaming` and `streaming` were removed
+  from `server/utils/rules.js`; only `personal` remains (bundled as
+  `server/presets/personal.json`, generated from Njryadmin/personal-rules).
+  `/api/rules/presets` now returns `personal` plus the custom presets a user
+  mounts through `${DATA_DIR}/rules.json`.
+- Protocol capability model centralised in `shared/protocols.js` (family
+  profiles: mihomo, clash, singbox, surge, surfboard, quantumultx, loon,
+  shadowrocket, share). `shared/targets.js` derives each target's declared
+  node types and its rule-template capability flag (`full` / `inline` /
+  `none`) from the family, so the 21 targets can no longer drift apart from
+  what the converters actually emit.
+- Silent drops replaced by explicit reports. A node the client cannot
+  express at all is *skipped*, a node or rule that lost a feature is
+  *degraded*, and both are now reported instead of being discarded. YAML,
+  Surge, Surfboard, Quantumult X, Loon and Shadowrocket carry the report in
+  `#` comments in the file header (`# Skipped nodes:` / `# Degraded:`);
+  Base64 share links and sing-box JSON carry it in the `X-Laowang-Report`
+  HTTP response header (URI-encoded JSON), because their schemas reject
+  unknown fields.
+- Classic Clash (`clash`) rule templates degraded to inline rules. It has no
+  rule-provider support, so the 32 `RULE-SET` rules and the 1 logical rule
+  of the `personal` preset are dropped, the counts are written to the
+  `# Degraded:` header and `rule-providers` no longer appears in the config.
+- `README.md` / `README_EN.md` updated for the new preset count, the
+  sing-box rule-template support and the reporting mechanism, and now link
+  to `docs/protocol-support.md`.
+
+### Notes for existing deployments
+
+- If a conversion request names one of the removed presets (`basic`,
+  `standard`, `developer`, `gaming`, `streaming`), switch it to `personal` —
+  the only built-in preset — or mount your own template at
+  `${DATA_DIR}/rules.json`. An unknown preset id falls back to `personal`.
+- Clients that cannot consume the `personal` preset keep working: `clash`
+  receives the degraded inline variant, and the clients without
+  rule-template support (`surge`, `surfboard`, `quantumultx`, `loon`,
+  `v2rayn`, `v2rayng`, `v2rayu`) are unaffected.
+
 ## [1.0.0] - 2026-11-24
 
 First tagged release. The code in this release is the state of `main` as of
@@ -51,4 +112,5 @@ First tagged release. The code in this release is the state of `main` as of
 - Health checks of subscriptions with more than 100 nodes now return
   only the first 100 results; split larger subscriptions into batches.
 
+[1.6.0]: https://github.com/Njryadmin/laowang-sub-converter/releases/tag/v1.6.0
 [1.0.0]: https://github.com/tony-wang1990/laowang-sub-converter/releases/tag/v1.0.0

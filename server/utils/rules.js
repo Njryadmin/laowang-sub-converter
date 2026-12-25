@@ -5,152 +5,22 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const GROUPS = {
-    select: '🚀 节点选择',
-    direct: '🎯 全球直连',
-    reject: '🛑 广告拦截',
-    final: '🐟 漏网之鱼',
-    telegram: '📲 电报消息',
-    media: '🎥 流媒体',
-    ai: '🤖 AI 服务',
-    dev: '💻 开发工具',
-    game: '🎮 游戏平台',
-    netflix: '🎬 Netflix',
-    disney: '🏰 Disney+',
-    youtube: '📺 YouTube',
-    spotify: '🎵 Spotify'
-}
+// The rule-preset library keeps exactly one built-in preset: `personal`
+// (server/presets/personal.json, generated from Njryadmin/personal-rules).
+// The five inline presets that used to live here were removed on purpose:
+// they duplicated a subset of the personal rule set, and every client that
+// can consume rule templates can consume the personal one.
+//
+// Custom templates can still be mounted through `${DATA_DIR}/rules.json`
+// (or `RULES_FILE`); they are merged over the built-ins by id.
+export const rulePresets = {}
 
-export const rulePresets = {
-    basic: {
-        name: 'Basic',
-        description: 'Small, compatible rule set for general use.',
-        groups: [
-            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true }
-        ],
-        rules: [
-            `GEOIP,LAN,DIRECT`,
-            `GEOIP,CN,DIRECT`,
-            `MATCH,${GROUPS.select}`
-        ]
-    },
-    standard: {
-        name: 'Standard',
-        description: 'Balanced rules for daily browsing, media, AI, ads and direct China traffic.',
-        groups: [
-            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
-            { name: GROUPS.telegram, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.media, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
-            { name: GROUPS.reject, type: 'select', proxies: ['REJECT'] },
-            { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
-        ],
-        rules: [
-            `DOMAIN-KEYWORD,adservice,${GROUPS.reject}`,
-            `DOMAIN-KEYWORD,tracking,${GROUPS.reject}`,
-            `DOMAIN-SUFFIX,openai.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,chatgpt.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,anthropic.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,claude.ai,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,gemini.google.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,t.me,${GROUPS.telegram}`,
-            `DOMAIN-SUFFIX,telegram.org,${GROUPS.telegram}`,
-            `IP-CIDR,91.108.4.0/22,${GROUPS.telegram},no-resolve`,
-            `IP-CIDR,149.154.160.0/20,${GROUPS.telegram},no-resolve`,
-            `DOMAIN-SUFFIX,netflix.com,${GROUPS.media}`,
-            `DOMAIN-SUFFIX,nflxvideo.net,${GROUPS.media}`,
-            `DOMAIN-SUFFIX,youtube.com,${GROUPS.media}`,
-            `DOMAIN-SUFFIX,googlevideo.com,${GROUPS.media}`,
-            `DOMAIN-SUFFIX,spotify.com,${GROUPS.media}`,
-            `DOMAIN-SUFFIX,cn,${GROUPS.direct}`,
-            `DOMAIN-SUFFIX,baidu.com,${GROUPS.direct}`,
-            `DOMAIN-SUFFIX,bilibili.com,${GROUPS.direct}`,
-            `DOMAIN-SUFFIX,qq.com,${GROUPS.direct}`,
-            `DOMAIN-SUFFIX,taobao.com,${GROUPS.direct}`,
-            `GEOIP,LAN,${GROUPS.direct}`,
-            `GEOIP,CN,${GROUPS.direct}`,
-            `MATCH,${GROUPS.final}`
-        ]
-    },
-    developer: {
-        name: 'Developer',
-        description: 'Rules for GitHub, package registries, cloud platforms and AI tools.',
-        groups: [
-            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
-            { name: GROUPS.dev, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.ai, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
-            { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
-        ],
-        rules: [
-            `DOMAIN-SUFFIX,github.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,githubusercontent.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,githubassets.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,npmjs.org,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,npmjs.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,docker.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,stackoverflow.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,vercel.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,cloudflare.com,${GROUPS.dev}`,
-            `DOMAIN-SUFFIX,openai.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,chatgpt.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,anthropic.com,${GROUPS.ai}`,
-            `DOMAIN-SUFFIX,claude.ai,${GROUPS.ai}`,
-            `GEOIP,LAN,${GROUPS.direct}`,
-            `GEOIP,CN,${GROUPS.direct}`,
-            `MATCH,${GROUPS.final}`
-        ]
-    },
-    gaming: {
-        name: 'Gaming',
-        description: 'Low-latency groups for Steam, Epic, PlayStation, Xbox, Nintendo and Discord.',
-        groups: [
-            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
-            { name: GROUPS.game, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
-            { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
-        ],
-        rules: [
-            `DOMAIN-SUFFIX,steamcommunity.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,steampowered.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,epicgames.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,playstation.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,xbox.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,nintendo.com,${GROUPS.game}`,
-            `DOMAIN-SUFFIX,discord.com,${GROUPS.game}`,
-            `GEOIP,LAN,${GROUPS.direct}`,
-            `GEOIP,CN,${GROUPS.direct}`,
-            `MATCH,${GROUPS.final}`
-        ]
-    },
-    streaming: {
-        name: 'Streaming',
-        description: 'Dedicated groups for Netflix, Disney+, YouTube and Spotify.',
-        groups: [
-            { name: GROUPS.select, type: 'select', proxies: [], includeAll: true },
-            { name: GROUPS.netflix, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.disney, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.youtube, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.spotify, type: 'select', proxies: [GROUPS.select] },
-            { name: GROUPS.direct, type: 'select', proxies: ['DIRECT'] },
-            { name: GROUPS.final, type: 'select', proxies: [GROUPS.select, GROUPS.direct] }
-        ],
-        rules: [
-            `DOMAIN-SUFFIX,netflix.com,${GROUPS.netflix}`,
-            `DOMAIN-SUFFIX,nflxvideo.net,${GROUPS.netflix}`,
-            `DOMAIN-SUFFIX,disneyplus.com,${GROUPS.disney}`,
-            `DOMAIN-SUFFIX,dssott.com,${GROUPS.disney}`,
-            `DOMAIN-SUFFIX,youtube.com,${GROUPS.youtube}`,
-            `DOMAIN-SUFFIX,googlevideo.com,${GROUPS.youtube}`,
-            `DOMAIN-SUFFIX,spotify.com,${GROUPS.spotify}`,
-            `DOMAIN-SUFFIX,spotifycdn.com,${GROUPS.spotify}`,
-            `GEOIP,LAN,${GROUPS.direct}`,
-            `GEOIP,CN,${GROUPS.direct}`,
-            `MATCH,${GROUPS.final}`
-        ]
-    }
-}
+// The preset used when a client asks for rule templates without naming one.
+export const DEFAULT_RULE_PRESET = 'personal'
+
+// Legacy select-group name kept for custom templates that rely on the
+// "all nodes" group without declaring `includeAll`.
+const LEGACY_SELECT_GROUP = '🚀 节点选择'
 
 // ---------------------------------------------------------------------------
 // Custom rule presets
@@ -456,7 +326,26 @@ export function getRulePresets() {
 
 export function getRulePreset(presetId) {
     const presets = allPresets()
-    return presets[presetId] || presets.basic || rulePresets.basic
+    return presets[presetId] || presets[DEFAULT_RULE_PRESET] || null
+}
+
+// Resolve the preset a request asks for. An unknown id (a bookmarked link
+// that still carries a removed preset, a typo) falls back to the default
+// preset, and the fallback is reported so the caller can say so instead of
+// silently answering with different rules.
+export function resolveRulePreset(presetId) {
+    const presets = allPresets()
+    const requested = typeof presetId === 'string' ? presetId.trim() : ''
+    if (requested && presets[requested]) {
+        return { preset: presets[requested], id: requested, requested, fallback: false }
+    }
+    const fallbackId = presets[DEFAULT_RULE_PRESET] ? DEFAULT_RULE_PRESET : ''
+    return {
+        preset: presets[fallbackId] || null,
+        id: fallbackId,
+        requested,
+        fallback: Boolean(requested) && requested !== fallbackId
+    }
 }
 
 function matchNodes(names, pattern) {
@@ -468,9 +357,9 @@ function matchNodes(names, pattern) {
 // Preset-level node filter: nodes that do not match `nodeFilter` are dropped
 // before conversion, so pseudo-nodes such as "官网：…" / "剩余流量：… GB" never
 // reach `proxies` or any group. Falls back to the original list if nothing matches.
-export function filterPresetNodes(nodes, presetId = 'basic') {
+export function filterPresetNodes(nodes, presetId = DEFAULT_RULE_PRESET) {
     const preset = getRulePreset(presetId)
-    const regex = parseRegex(preset.nodeFilter || '')
+    const regex = parseRegex(preset?.nodeFilter || '')
     if (!regex) return nodes
     const kept = nodes.filter(node => regex.test(nodeName(node)))
     return kept.length ? kept : nodes
@@ -480,13 +369,14 @@ function nodeName(node) {
     return typeof node === 'string' ? node : String(node?.name || '')
 }
 
-export function applyRulePreset(nodeNames, presetId = 'basic') {
+export function applyRulePreset(nodeNames, presetId = DEFAULT_RULE_PRESET) {
     const names = Array.isArray(nodeNames)
         ? nodeNames
             .map(item => typeof item === 'string' ? item : item?.name)
             .filter(Boolean)
         : []
     const preset = getRulePreset(presetId)
+    if (!preset) return { proxyGroups: [], rules: [] }
     const omitted = new Set()
     const groups = []
     for (const group of preset.groups) {
@@ -497,7 +387,7 @@ export function applyRulePreset(nodeNames, presetId = 'basic') {
             nodeProxies = matchNodes(names, filter)
         } else if (AUTO_GROUP_TYPES.has(group.type)) {
             nodeProxies = names
-        } else if (includeAll === true || group.name === GROUPS.select) {
+        } else if (includeAll === true || group.name === LEGACY_SELECT_GROUP) {
             nodeProxies = names
         }
         const proxies = [...new Set([...explicit, ...nodeProxies])].filter(Boolean)

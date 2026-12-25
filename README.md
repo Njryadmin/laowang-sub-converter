@@ -38,7 +38,7 @@
 
 ## ✨ 核心功能
 
-**12 种输入协议 · 21 个目标客户端 · 6 档内置规则模板**（支持挂载自定义模板）；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 `ADMIN_TOKEN` 鉴权、非 root 只读容器。
+**12 种输入协议 · 21 个目标客户端 · 1 套内置规则模板**（`personal`，来自 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules)，另支持挂载自定义模板）；转换、合并、节点检测、短链接四合一，另有 SSRF 防护、全局限流、可选 `ADMIN_TOKEN` 鉴权、非 root 只读容器。
 
 - 🔄 **订阅转换**：输入订阅地址，生成 YAML、JSON、CONF 或分享链接。
 - 🧬 **订阅合并**：批量拉取最多 20 个订阅，支持精确去重、排序、关键词过滤、重命名与地区标识。
@@ -47,14 +47,18 @@
 - 🌍 **双线节点拨测**：服务端并行拉取凤凰城（北美）与苏黎世（欧洲）两台拨测接口的实时延迟数据，前端经同源 `/api/nodeprobe` 调用（避免混合内容拦截）；拨测目标由两台接口白名单固定，不接受用户指定目标。
 - 🔗 **短链接管理**：为长订阅地址生成固定短码，支持访问次数统计、列表管理和删除。
 - 📱 **二维码导入**：转换结果可生成订阅二维码；分享链接格式可按节点生成二维码。
-- 🧩 **规则模板**：为 YAML 客户端提供基础、标准、开发、游戏、流媒体规则模板，以及 `personal` 个人规则全量模板；支持 `rules.json` 挂载自定义模板。
+- 🧩 **规则模板**：内置模板只剩一套 `personal`（来自 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的个人规则全量模板；原 `basic` / `standard` / `developer` / `gaming` / `streaming` 五套内联模板已移除），支持 `rules.json` 挂载自定义模板。
+- 🔀 **sing-box 规则模板**：`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm` 6 个目标现在支持规则模板，Clash 语法的 `personal` 预设被翻译成 sing-box 的 `route.rules` + `route.rule_set`（远程 `.srs` 二进制规则集）。
+- 🧾 **显式上报**：被跳过（skipped）或降级（degraded）的节点与规则不再静默丢弃，YAML 与 CONF 写在文件头 `#` 注释里，Base64 分享链接与 sing-box JSON 走 HTTP 响应头 `X-Laowang-Report`。
 - 🐳 **生产部署**：非 root 容器、只读文件系统、健康检查、持久化数据目录与多架构镜像。
 
 <a id="fork-additions"></a>
 
 ## 🍴 本 fork 新增
 
-相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加自定义分流规则模板能力：
+相对上游 [tony-wang1990/laowang-sub-converter](https://github.com/tony-wang1990/laowang-sub-converter)，本 fork 增加自定义分流规则模板能力，并把内置模板收敛为一套 `personal`：
+
+- **内置模板只剩一套**：原先内联的 `basic` / `standard` / `developer` / `gaming` / `streaming` 五套模板已删除，只保留 `personal`；`/api/rules/presets` 现在返回 `personal`，外加用户通过 `${DATA_DIR}/rules.json` 挂载的自定义模板。
 
 - **个人规则模板 `personal`**：按 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `config/policy.json` 与 `dist/mihomo/profile.yaml` 生成 **22 个策略组 · 36 个 rule-provider · 39 条规则**（内容在 `server/presets/personal.json`，`rule-providers` 指向该仓库 `dist/rules/*.list` 的 raw + jsDelivr 双源，其中 `fakeip-filter` / `trackers` 两套 4 个是 DNS 专用规则集、供 `dns.fake-ip-filter` 引用，顶部含 `DOMAIN,self.events.data.microsoft.com,DIRECT` 直连例外、末段含 3 条 `DST-PORT` 非标端口规则）。
   - 🚀 `Select`（`includeAll`）收纳全部订阅节点供单独选择；🚀 `Proxies` 是 `MATCH` 最终出口，首项 `Select`；🛰️ `Proxy` 候选与 `Proxies` 相同但不引用它（避免回环）。
@@ -65,6 +69,9 @@
 - **分组能力扩展**：策略组支持 `includeAll`（追加全部节点）与 `filter`（节点名正则，支持 `(?i)` 前缀；无匹配时整组省略并清理引用）；模板可声明 `nodeFilter` 与 `ruleProviders`（输出为 `rule-providers`）。
 - **前端下拉动态化**：转换页与合并页的「分流规则模板」下拉从 `/api/rules/presets` 加载，自定义模板显示自身名称。
 - **模板再生成脚本**：`node scripts/build-personal-preset.mjs ../personal-rules` 在 personal-rules 更新后重新生成预设。
+- **协议能力模型集中管理**：9 个家族档案集中在 `shared/protocols.js`（mihomo / clash / singbox / surge / surfboard / quantumultx / loon / shadowrocket / share），`shared/targets.js` 由家族派生每个目标的声明节点类型与规则模板能力位（`full` / `inline` / `none`）。
+- **sing-box 规则模板支持**：`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm` 6 个目标新增规则模板支持，Clash 语法的预设被翻译成 sing-box 的 `route.rules` + `route.rule_set`（远程 `.srs` 二进制规则集），每个策略组对应一个 selector / urltest outbound。
+- **转换结果显式上报**：跳过的节点与降级的规则不再静默丢弃；YAML 与 CONF 写在文件头 `#` 注释里，Base64 分享链接与 sing-box JSON 走 HTTP 响应头 `X-Laowang-Report`。
 - **独立 GHCR 镜像**：推送 `main` 由 GitHub Actions 构建 `ghcr.io/njryadmin/laowang-sub-converter:latest`（amd64 + arm64）。
 
 ## 🔌 协议与客户端
@@ -89,7 +96,12 @@
 | CONF/文本 | Surge、Surfboard、Loon、Quantumult X、Shadowrocket（带 `rulePreset` 时输出 `.conf`） |
 | 分享链接/Base64 | Shadowrocket（不带 `rulePreset`）、V2RayN、V2RayNG、V2RayU |
 
-不同客户端支持范围不同：项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon、Shadowrocket（CONF 模式）和 sing-box 使用各自字段格式。
+不同客户端支持范围不同：项目维护统一兼容矩阵，并为 Mihomo、Stash、Surge、Surfboard、Quantumult X、Loon、Shadowrocket（CONF 模式）和 sing-box 使用各自字段格式。完整的「21 个目标 × 协议 × 家族」支持矩阵见 [docs/protocol-support.md](docs/protocol-support.md)。
+
+### 规则模板与显式上报
+
+- **规则模板**：内置模板只有一套 `personal`。mihomo 系（`clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）、sing-box 系（`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm`）和 `shadowrocket` 共 13 个目标可以直接使用；`clash`（经典 Clash）只认内联规则，模板里的 32 条 `RULE-SET` 与 1 条逻辑规则会被降级丢弃（条数写进文件头）；`surge` / `surfboard` / `quantumultx` / `loon` / `v2rayn` / `v2rayng` / `v2rayu` 不提供规则模板选项。
+- **显式上报**：转换时跳过的节点和降级的规则都会写进结果，不再静默丢弃——YAML 与 CONF 写在文件头 `#` 注释（`# Skipped nodes:` / `# Degraded:`），Base64 分享链接与 sing-box JSON 走 HTTP 响应头 `X-Laowang-Report`。
 
 ## 🚀 快速部署
 
@@ -220,12 +232,11 @@ curl -fsSL "https://raw.githubusercontent.com/Njryadmin/laowang-sub-converter/ma
 
 ## 🧩 自定义分流规则模板
 
-YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）与 `shadowrocket` 支持“分流规则模板”：通过转换接口的 `rulePreset` 参数或页面「高级转换选项 → 分流规则模板」选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
+支持“分流规则模板”的目标：YAML 目标（`clash` / `clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）、sing-box 目标（`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm`）与 `shadowrocket`。通过转换接口的 `rulePreset` 参数或页面「高级转换选项 → 分流规则模板」选择。模板来源按优先级合并，同 id 时后面的覆盖前面的：
 
 | 来源 | 位置 | 说明 |
 | --- | --- | --- |
-| 内置预设 | `server/utils/rules.js` | `basic`、`standard`、`developer`、`gaming`、`streaming` |
-| 仓库自带 JSON 预设 | `server/presets/*.json` | `personal`：personal-rules 的分组与规则顺序，使用 `rule-providers` + `RULE-SET`，需 mihomo / Clash.Meta 等支持规则集提供者的客户端 |
+| 内置预设 | `server/presets/*.json` | 只有 `personal` 一套：来自 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的分组与规则顺序，使用 `rule-providers` + `RULE-SET`，需支持规则集提供者的客户端（mihomo 系 / sing-box 系 / Shadowrocket） |
 | 自定义 JSON 模板 | `${DATA_DIR}/rules.json`（或 `RULES_FILE` 路径） | 可新增模板或覆盖已有 id，修改后无需重启，下一次请求即生效 |
 
 **挂载自定义模板（Docker 不重建镜像）**：`rules.example.json` 是可改用示例，放到数据目录即可：
@@ -272,7 +283,7 @@ curl http://127.0.0.1:3000/api/rules/presets
 - `groups[].includeAll`：`true` 时把全部节点追加到该组的 `proxies`。
 - `groups[].filter`：按节点名正则筛选（支持 `(?i)` 前缀）；无匹配时整组省略并从其它组候选中剔除，不会用全部节点兜底，也不留空组或悬空引用；引用被省略组的规则同样被丢弃。
 - `nodeFilter`（可选）：转换前按节点名正则筛选一次（支持 `(?i)`），不匹配的节点既不进 `proxies` 也不进任何策略组，用于剔除信息类伪节点；全部不匹配则忽略该过滤。
-- `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 引用，仅 mihomo / Clash.Meta 等客户端可解析。
+- `ruleProviders`（可选）：原样输出为 `rule-providers`，供 `RULE-SET,<名称>,<策略>` 引用，仅 mihomo / Clash.Meta 等客户端可解析；sing-box 系目标会把它翻译成 `route.rule_set` 远程 `.srs` 规则集。
 - `rules`：规则字符串数组，顺序即匹配顺序。
 - 模板 id（`presets` 的键）只能由字母、数字、`_`、`-` 组成，以字母或数字开头，最长 32 个字符；不符合的会被跳过。
 - 加载时校验规则引用的策略组、策略（`DIRECT` / `REJECT` 等）与 `rule-providers` 名称；引用不存在的规则会被丢弃并在服务日志打印 `[rules]` 警告；JSON 损坏或校验不通过的整个模板会被忽略，不影响内置预设。
@@ -283,7 +294,7 @@ curl http://127.0.0.1:3000/api/rules/presets
 node scripts/build-personal-preset.mjs ../personal-rules
 ```
 
-它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），适用于 `clashmeta`、`mihomo`、`clashverge`、`clashnyanpasu`、`flclash` 等 mihomo 系目标（`shadowrocket` 会把 `RULE-SET` 换成规则集 URL 并改写 `NETWORK` → `PROTOCOL`）；旧版 `clash` 与 `stash` 未验证，请用 `basic`～`streaming` 或自建内联模板。
+它使用 `RULE-SET`、`AND,((NETWORK,udp),(DST-PORT,443)),REJECT` 以及 3 条 `DST-PORT` 非标端口规则（`1-79` / `81-442` / `444-65535` → `🔌 NonstandardPort`），适用于 mihomo 系目标（`clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）、sing-box 系 6 个目标（`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm`，翻译成 `route.rules` + `route.rule_set`）与 `shadowrocket`（把 `RULE-SET` 换成规则集 URL 并改写 `NETWORK` → `PROTOCOL`）；经典 `clash` 只认内联规则，模板里的 32 条 `RULE-SET` 与 1 条逻辑规则会被丢弃，条数写进文件头 `# Degraded:`，详见 [docs/protocol-support.md](docs/protocol-support.md)。
 
 ### Clash / Mihomo DNS 与 sniffer 配置
 
@@ -293,7 +304,7 @@ node scripts/build-personal-preset.mjs ../personal-rules
 - `fake-ip`：`enhanced-mode: fake-ip`、`fake-ip-range: 198.18.0.1/16`、`fake-ip-filter-mode: blacklist`。`personal` 模板的 `fake-ip-filter` 是 `rule-set:fakeip-filter`、`rule-set:trackers` 加 `+.lan` / `+.local` / `+.in-addr.arpa`（对应 `rule-providers` 里 4 个 DNS 专用规则集 `fakeip-filter` / `fakeip-filter-cdn` / `trackers` / `trackers-cdn`）；其余模板没有这两个规则集，退回静态列表 `*.lan` / `*.local` / `*.arpa` / `time.*.com` / `ntp.*.com` / `+.market.xiaomi.com` / `localhost.ptlogin2.qq.com` / `*.msftncsi.com` / `www.msftconnecttest.com`。
 - `nameserver-policy`（分流层，由模板真实规则推导）：把「按规则会直连或被拦」的域名交给国内 DNS `223.5.5.5 / 119.29.29.29 / https://doh.pub/dns-query / https://dns.alidns.com/dns-query`，固定有 `+.lan` / `+.local` / `+.in-addr.arpa` 三个键。
   - 模板带 `rule-providers` 时（`personal`）：每条 `RULE-SET,<名称>,<DIRECT|REJECT>` 生成 `rule-set:<名称>` 键，实际得到 `private` / `ads` / `adult` / `networktest` / `cn` / `cnip` 及其 `-cdn` 变体共 12 个；走代理的规则集（`ai` 等）不进这张表。
-  - 内联模板（`basic`～`streaming`）：指向 `DIRECT` / `REJECT` 或「只解析成 `DIRECT` / `REJECT` 的组」（如 `standard` 的 `🎯 全球直连`）的 `DOMAIN` / `DOMAIN-SUFFIX` 规则转成 `+.域名` 键，`standard` 得到 `+.cn` / `+.baidu.com` / `+.bilibili.com` / `+.qq.com` / `+.taobao.com`，`basic` 只有本地三个键。
+  - 不带 `rule-providers` 的自定义内联模板：指向 `DIRECT` / `REJECT` 或「只解析成 `DIRECT` / `REJECT` 的组」的 `DOMAIN` / `DOMAIN-SUFFIX` 规则转成 `+.域名` 键，例如得到 `+.cn` / `+.baidu.com` / `+.bilibili.com` / `+.qq.com` / `+.taobao.com`；只有本地三个键时则不额外生成。
 - `nameserver`：`https://8.8.8.8/dns-query#RULES` / `https://1.1.1.1/dns-query#RULES`，其余域名（都是要走代理的）用 DoH 经代理解析；`#RULES` 表示 DNS 连接按路由规则出网，不依赖具体策略组名。`fallback: []` 且 `fallback-filter: geoip: false` 关闭旧的 fallback 判定；`prefer-h3: false`、`respect-rules: false`、`use-hosts: false`、`use-system-hosts: false`。
 - `direct-nameserver`：`223.5.5.5 / 119.29.29.29 / https://doh.pub/dns-query / https://dns.alidns.com/dns-query`，配合 `direct-nameserver-follow-policy: true` 给 fake-ip 下真正直连的连接补一次真实解析，并继续遵守 `nameserver-policy`。
 - `default-nameserver` / `proxy-server-nameserver`：`223.5.5.5 / 119.29.29.29`，只用来解析节点域名与 DoH 主机名（先解鸡生蛋）。`ipv6: false`，跟随 `personal-rules` 的 profile，没有采用教程里的 `ipv6: true`。
@@ -306,14 +317,13 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 - `[General]` 固定写入 `bypass-system = true`、`skip-proxy = …`、`tun-excluded-routes = …`（14 个私有与保留网段不进 TUN，只处理 TCP）与 DNS 策略：`dns-server = https://doh.pub/dns-query,https://dns.alidns.com/dns-query,223.5.5.5,119.29.29.29`（国内 DoH 优先、纯 IP DNS 兜底）、`fallback-dns-server = https://1.1.1.1/dns-query#proxy`（上面全部无应答时经 Cloudflare DoH 走代理兜底）、`dns-direct-system = false`（直连域名解析失败不静默退回系统 DNS）、`dns-direct-fallback-proxy = true`（直连域名解析失败时改走代理重试）、`ipv6 = false`、`prefer-ipv6 = false`、`private-ip-answer = true`（解析到 `192.168.*` 等私有地址视为正常应答，不当作 DNS 劫持强行走代理）。不再输出参考文档里查不到的 `direct-dns-server` / `proxy-dns-server`。
 - 策略组精简（Shadowrocket 专用）：Shadowrocket 会把每个策略组平铺在手机上，`personal` 的 20 来个组原本共享同一批候选，看不出该选哪个。转换时先把每个 `select` 组的成员按原默认走向裁到 1～2 项：
-  - `MATCH` / `FINAL` 指向的终端策略组（`personal` 的 `🚀 Proxies`、`standard` 的 `🐟 漏网之鱼`、`basic` 的 `🚀 节点选择`）裁成 `select,PROXY`——Shadowrocket 内置的 `PROXY` 跟随首页当前手动选择的节点，用户只需在首页选节点；
+  - `MATCH` / `FINAL` 指向的终端策略组（`personal` 的 `🚀 Proxies`、自定义模板的终端组）裁成 `select,PROXY`——Shadowrocket 内置的 `PROXY` 跟随首页当前手动选择的节点，用户只需在首页选节点；
   - 原默认走代理的组（`🤖 AI`、`📲 Telegram`、`🎥 Streaming`、`💬 Social`、`💳 Payment`、`🔍 Google`、`🛰️ Proxy` 等，或首项指向节点/组）同样裁成 `select,PROXY`；
-  - 原首项是 `DIRECT` 的组（`🪟 Microsoft`、`🍎 Apple`、`🎮 Game`、`🔌 NonstandardPort`）裁成 `select,DIRECT,PROXY`，仍默认直连，需要时可切到 `PROXY`；首项是 `REJECT` 的组裁成 `select,REJECT`；只含 `DIRECT` 的组（`standard` 的 `🎯 全球直连`）保持 `select,DIRECT`；
+  - 原首项是 `DIRECT` 的组（`🪟 Microsoft`、`🍎 Apple`、`🎮 Game`、`🔌 NonstandardPort`）裁成 `select,DIRECT,PROXY`，仍默认直连，需要时可切到 `PROXY`；首项是 `REJECT` 的组裁成 `select,REJECT`；只含 `DIRECT` 的组保持 `select,DIRECT`；
   - 只考虑被规则引用到的组：`personal` 的 `🚀 Select`（全节点池）、`🌐 Other` 与地区 `url-test` 组不再出现，既缩短列表也省掉没人使用的自动测速；被规则直接引用的 `url-test` 组仍原样保留（带 `url` / `interval` / `tolerance`）。
 - 空壳策略组清理（Shadowrocket 专用）：裁完后只剩**一个**内置策略的 `select` 组（即上面裁成 `select,PROXY` / `select,DIRECT` / `select,REJECT` 的组）已经没有任何可选项，等于空壳——转换时直接删掉该组，并把引用它的规则改写成那个内置策略（规则本身不会悬空）：
   - `personal`：`🚀 Proxies` / `🛰️ Proxy` / `🤖 AI` / `📲 Telegram` / `🎥 Streaming` / `💬 Social` / `💳 Payment` / `🔍 Google` 全部消失，对应规则直接写 `PROXY`，`FINAL,🚀 Proxies` 变成 `FINAL,PROXY`；`[Proxy Group]` 只剩 4 个真正可切换的开关组 `🎮 Game` / `🪟 Microsoft` / `🍎 Apple` / `🔌 NonstandardPort = select,DIRECT,PROXY`；
-  - `standard`：所有规则本来就走内置策略，`[Proxy Group]` 整段省略，规则直接写 `PROXY` / `DIRECT` / `REJECT`，末尾 `FINAL,PROXY`；
-  - `basic`：同上，`[Proxy Group]` 整段省略，末尾 `FINAL,PROXY`；
+  - 规则本来就全部指向内置策略的模板（例如规则只写 `DIRECT` / `REJECT` 的自定义模板）：`[Proxy Group]` 整段省略，规则直接写 `PROXY` / `DIRECT` / `REJECT`，末尾 `FINAL,PROXY`；
   - 自定义模板里被裁成单一内置策略的组（例如名为 `Proxy` 的终端组）同样消失，规则改写成 `PROXY`。
   - `DIRECT` / `REJECT` / `PROXY` 三个内置名会被保留，节点或组撞名时加 ` #2` 后缀，规则里的引用同步改名。
   - 注意：不带 `[Proxy Group]` 段的配置与 `PROXY` 跟随首页节点均依据 Shadowrocket 手册与社区配置推断，**尚未在 iOS 真机上验证**。
@@ -342,7 +352,9 @@ curl "http://127.0.0.1:3000/api/convert?target=clashmeta&url=https%3A%2F%2Fexamp
 | `include` | 仅保留匹配关键词的节点，多个关键词用 `\|` 分隔 |
 | `exclude` | 排除匹配关键词的节点，多个关键词用 `\|` 分隔 |
 | `rename` | 重命名规则，例如 `旧名称->新名称` |
-| `rulePreset` | `basic`、`standard`、`developer`、`gaming`、`streaming`、`personal`，或自定义模板 id。YAML 目标与 `shadowrocket` 生效；`shadowrocket` 带该参数输出 `.conf` 配置，不带时仍为 Base64 分享链接 |
+| `rulePreset` | 内置模板只有 `personal`，也可以是自定义模板 id。YAML 目标、sing-box 目标与 `shadowrocket` 生效；`shadowrocket` 带该参数输出 `.conf` 配置，不带时仍为 Base64 分享链接 |
+
+转换结果里被跳过或降级的节点 / 规则会显式上报：YAML 与 CONF 写在文件头 `#` 注释（`# Skipped nodes:` / `# Degraded:`），Base64 分享链接与 sing-box JSON 走 HTTP 响应头 `X-Laowang-Report`（URI 编码的 JSON）。
 
 ### 订阅合并
 
@@ -356,7 +368,7 @@ Content-Type: application/json
   "dedupe": true,
   "emoji": true,
   "sort": false,
-  "rulePreset": "standard"
+  "rulePreset": "personal"
 }
 ```
 

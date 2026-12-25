@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import yaml from 'js-yaml'
 import { TARGET_DEFINITIONS } from '../shared/targets.js'
+import { FAMILY_NODE_TYPES, familySupportsSsPlugin, familySupportsTransport, familySupportsTuic } from '../shared/protocols.js'
 import { parseSubscription, base64, addEmoji } from '../server/utils/parsers.js'
-import { convertToTarget } from '../server/utils/converters.js'
+import { convertToTarget, convertToTargetDetailed } from '../server/utils/converters.js'
 import { dedupeNodes } from '../server/utils/nodes.js'
 import { contentTypeForTarget, extensionForTarget } from '../server/utils/targets.js'
 
@@ -29,7 +30,7 @@ const fixtures = [
     'trojan://pass%3Aword@example.com:443?sni=example.com#Trojan',
     'hysteria://example.com:443?auth=password&upmbps=100&downmbps=100&alpn=h3&peer=example.com#Hysteria',
     'hysteria2://pass%3Aword@example.com:443?sni=example.com&obfs=salamander&obfs-password=obfspass#Hysteria2',
-    `tuic://${uuid}:password@example.com:443?congestion_control=bbr&alpn=h3&sni=example.com&udp_relay_mode=native#TUIC`,
+    `tuic://${uuid}:password@example.com:443?congestion_control=bbr&alpn=h3&sni=example.com#TUIC`,
     'snell://psk@example.com:443?version=3&obfs=http&obfs-host=example.com#Snell',
     'http://user:pass@example.com:8080#HTTP',
     'socks5://user:pass@example.com:1080#SOCKS5',
@@ -60,11 +61,23 @@ assert.equal(nodes.find(node => node.type === 'trojan').password, 'pass:word')
 assert.equal(nodes.find(node => node.type === 'hysteria2').password, 'pass:word')
 assert.equal(nodes.find(node => node.type === 'anytls').password, 'pass:word')
 
+// The personal preset routes the China / ad / adult / private rule-sets
+// through DIRECT or REJECT, so the DNS policy layer mirrors them.
+const DOMESTIC_DNS = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
+const DIRECT_RULE_SETS = [
+    'private', 'private-cdn',
+    'ads', 'ads-cdn',
+    'adult', 'adult-cdn',
+    'networktest', 'networktest-cdn',
+    'cn', 'cn-cdn',
+    'cnip', 'cnip-cdn'
+]
+
 for (const target of TARGET_DEFINITIONS) {
-    const output = convertToTarget(nodes, target.id, {
+    const { content: output, report } = convertToTargetDetailed(nodes, target.id, {
         udp: true,
         skipCert: false,
-        rulePreset: 'basic'
+        rulePreset: 'personal'
     })
     assert.ok(output.trim(), `${target.id} should produce a non-empty result`)
     assert.doesNotMatch(output, /\bundefined\b/, `${target.id} should not serialize undefined values`)
@@ -83,30 +96,27 @@ for (const target of TARGET_DEFINITIONS) {
         const isMihomo = ['clashmeta', 'mihomo', 'clashverge', 'clashnyanpasu', 'flclash'].includes(target.id)
         if (isMihomo) {
             // mihomo-family: DNS pipeline from the linux.do DNS guide, tuned to
-            // the preset's own routing rules (basic has no rule-providers here).
+            // the preset's own routing rules (the personal preset ships rule
+            // providers, so the fake-ip filter mirrors them).
             assert.equal(dns.listen, '0.0.0.0:1053')
             assert.equal(dns['fake-ip-filter-mode'], 'blacklist')
             assert.deepEqual(dns['fake-ip-filter'], [
-                '*.lan',
-                '*.local',
-                '*.arpa',
-                'time.*.com',
-                'ntp.*.com',
-                '+.market.xiaomi.com',
-                'localhost.ptlogin2.qq.com',
-                '*.msftncsi.com',
-                'www.msftconnecttest.com'
+                'rule-set:fakeip-filter',
+                'rule-set:trackers',
+                '+.lan',
+                '+.local',
+                '+.in-addr.arpa'
             ])
             assert.equal(dns['cache-algorithm'], 'arc')
             assert.deepEqual(dns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
             assert.deepEqual(dns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
-            const domestic = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
-            assert.deepEqual(dns['direct-nameserver'], domestic)
+            assert.deepEqual(dns['direct-nameserver'], DOMESTIC_DNS)
             assert.equal(dns['direct-nameserver-follow-policy'], true)
             assert.deepEqual(dns['nameserver-policy'], {
-                '+.lan': domestic,
-                '+.local': domestic,
-                '+.in-addr.arpa': domestic
+                '+.lan': DOMESTIC_DNS,
+                '+.local': DOMESTIC_DNS,
+                '+.in-addr.arpa': DOMESTIC_DNS,
+                ...Object.fromEntries(DIRECT_RULE_SETS.map(name => [`rule-set:${name}`, DOMESTIC_DNS]))
             })
             assert.deepEqual(dns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
             assert.deepEqual(dns.fallback, [])
@@ -144,10 +154,12 @@ for (const target of TARGET_DEFINITIONS) {
 
     if (target.format === 'json') {
         const config = JSON.parse(output)
-        const nodeOutbounds = config.outbounds.filter(outbound => !['selector', 'direct'].includes(outbound.type))
+        const nodeOutbounds = config.outbounds.filter(outbound => !['selector', 'urltest', 'direct', 'block'].includes(outbound.type))
         assert.ok(nodeOutbounds.length, `${target.id} outbounds missing`)
         assertUnique(config.outbounds.map(outbound => outbound.tag), `${target.id} outbound tags`)
-        assert.equal(config.route.final, 'proxy')
+        assert.ok(config.route.final, `${target.id} should carry a final outbound`)
+        const tags = new Set(config.outbounds.map(outbound => outbound.tag))
+        assert.ok(tags.has(config.route.final), `${target.id} final outbound must exist`)
     }
 
     if (target.id === 'shadowrocket') {
@@ -155,7 +167,7 @@ for (const target of TARGET_DEFINITIONS) {
         // preset is requested; without one it stays Base64 share links.
         assert.match(output, /^\[General\]$/m, 'shadowrocket CONF should define [General]')
         assert.match(output, /^\[Proxy\]$/m, 'shadowrocket CONF should define [Proxy]')
-        assert.doesNotMatch(output, /^\[Proxy Group\]$/m, 'a preset whose rules only need builtin policies should omit the empty [Proxy Group] section')
+        assert.match(output, /^\[Proxy Group\]$/m, 'the personal preset keeps the groups that can still switch')
         assert.match(output, /^\[Rule\]$/m, 'shadowrocket CONF should define [Rule]')
         assert.match(output, /^\[URL Rewrite\]$/m, 'shadowrocket CONF should define [URL Rewrite]')
         assert.match(output, /^\^https\?:\/\/\(www\.\)\?g\.cn https:\/\/www\.google\.com 302$/m, 'g.cn should 302 to google.com')
@@ -172,7 +184,11 @@ for (const target of TARGET_DEFINITIONS) {
         assert.ok(output.split('\n').every(line => !line.startsWith('undefined')), 'shadowrocket CONF should not start a line with undefined')
         assert.doesNotMatch(output, /^SSR = /m, 'SSR has no Shadowrocket local node syntax')
         assert.doesNotMatch(output, /^VLESS-Reality = /m, 'VLESS Reality has no Shadowrocket local node syntax')
-        assert.match(output, /^# Skipped nodes: SSR 1, VLESS Reality 1$/m, 'shadowrocket CONF should report skipped nodes')
+        // Everything the client cannot express is reported in the header.
+        assert.match(output, /^# Skipped nodes: /m, 'shadowrocket CONF should report skipped nodes')
+        assert.match(output, /HYSTERIA not supported by Shadowrocket 1/, 'hysteria is not part of the Shadowrocket profile')
+        assert.match(output, /SSR 1/, 'SSR has no Shadowrocket local node syntax')
+        assert.match(output, /VLESS Reality 1/, 'VLESS Reality has no Shadowrocket local node syntax')
     } else if (target.format === 'base64') {
         const decoded = base64.decode(output)
         assert.ok(decoded.split('\n').every(line => line.includes('://')))
@@ -184,10 +200,15 @@ for (const target of TARGET_DEFINITIONS) {
     if (['conf', 'text'].includes(target.format)) {
         assert.ok(output.split('\n').some(line => line.includes('=')))
     }
+
+    // Every target reports what it could not express instead of dropping it
+    // silently.
+    assert.ok(report.skipped instanceof Map, `${target.id} should carry a skip report`)
+    assert.ok(report.degraded instanceof Map, `${target.id} should carry a degrade report`)
 }
 
 // Shadowrocket CONF profile: local node lines, policy groups and rules.
-const shadowrocket = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'basic' })
+const shadowrocket = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'personal' })
 assert.match(shadowrocket, /^Duplicate = ss,example\.com,8388,password=password,method=aes-256-gcm,obfs=http,obfs-host=example\.com$/m)
 assert.match(
     shadowrocket,
@@ -200,13 +221,12 @@ assert.match(shadowrocket, new RegExp(`^TUIC = tuic,example\\.com,443,user=${uui
 assert.match(shadowrocket, /^Snell = snell,example\.com,443,password=psk,obfs=http,obfs-host=example\.com,udp=1$/m)
 assert.match(shadowrocket, /^HTTP = http,example\.com,8080,user,pass$/m)
 assert.match(shadowrocket, /^SOCKS5 = socks5,example\.com,1080,user,pass$/m)
-assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1\.1,allowInsecure=1$/m)
-// basic only routes through builtin policies, so the MATCH group collapses to
-// PROXY: the rules point at PROXY directly and no [Proxy Group] is emitted.
-assert.doesNotMatch(shadowrocket, /^\[Proxy Group\]$/m, 'a config without any switchable group omits [Proxy Group]')
-assert.doesNotMatch(shadowrocket, /^🚀 节点选择 = /m, 'a group trimmed to a single builtin policy is replaced by that policy')
-assert.doesNotMatch(shadowrocket, /= select,/, 'no select group survives when every route is a builtin policy')
-assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
+assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1.1,allowInsecure=1$/m)
+// The personal preset keeps the four groups that can still switch; every
+// other group collapses into a single builtin policy and is dropped.
+assert.doesNotMatch(shadowrocket, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
+assert.doesNotMatch(shadowrocket, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
+assert.doesNotMatch(shadowrocket, /.*= url-test,/m, 'unreferenced url-test groups are not emitted')
 assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
 assert.match(shadowrocket, /^FINAL,PROXY$/m, 'MATCH becomes FINAL and its deleted group becomes PROXY')
 assert.ok(
@@ -215,9 +235,9 @@ assert.ok(
 )
 assert.doesNotMatch(shadowrocket, /^MATCH,/m, 'Shadowrocket uses FINAL instead of MATCH')
 assert.doesNotMatch(shadowrocket, /NETWORK,/, 'logical rules must not keep the mihomo NETWORK keyword')
-assert.equal(extensionForTarget('shadowrocket', { rulePreset: 'basic' }), 'conf')
+assert.equal(extensionForTarget('shadowrocket', { rulePreset: 'personal' }), 'conf')
 assert.equal(extensionForTarget('shadowrocket'), 'txt')
-assert.match(contentTypeForTarget('shadowrocket', { rulePreset: 'basic' }), /^text\/plain/)
+assert.match(contentTypeForTarget('shadowrocket', { rulePreset: 'personal' }), /^text\/plain/)
 
 // personal preset: RULE-SET provider names resolve to their URLs, the raw
 // GitHub source of every rule-set is dropped in favour of its jsDelivr mirror
@@ -234,11 +254,6 @@ assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must refer
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
 assert.match(shadowrocketPersonal, /^FINAL,PROXY$/m, 'MATCH becomes FINAL and its deleted group becomes PROXY')
-// Shadowrocket flattens every policy group onto one phone screen, so the
-// converter trims each select group to one or two choices. A group trimmed to
-// a single builtin policy (PROXY / DIRECT / REJECT) is a shell with nothing to
-// switch, so it is dropped and its rules point at that builtin directly. Only
-// groups that still offer a choice (DIRECT,PROXY) survive in [Proxy Group].
 for (const groupName of ['🚀 Proxies', '🚀 Select', '🛰️ Proxy', '🤖 AI', '📲 Telegram', '🎥 Streaming', '💬 Social', '💳 Payment', '🔍 Google']) {
     assert.doesNotMatch(
         shadowrocketPersonal,
@@ -260,10 +275,7 @@ assert.ok(
     shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ai.list,PROXY'),
     'self.events.data.microsoft.com must be forced DIRECT before the AI rule-set'
 )
-assert.doesNotMatch(shadowrocketPersonal, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
-assert.doesNotMatch(shadowrocketPersonal, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
-assert.doesNotMatch(shadowrocketPersonal, /^.*= url-test,/m, 'unreferenced url-test groups are not emitted')
-assert.doesNotMatch(shadowrocketPersonal, /^.+ = select,(?!PROXY$|DIRECT,PROXY$|DIRECT$|REJECT$)/m, 'every Shadowrocket select group carries one or two choices only')
+assert.doesNotMatch(shadowrocketPersonal, /^.+= select,(?!PROXY$|DIRECT,PROXY$|DIRECT$|REJECT$)/m, 'every Shadowrocket select group carries one or two choices only')
 assert.ok(shadowrocketPersonal.split('\n').indexOf('FINAL,PROXY') > shadowrocketPersonal.split('\n').indexOf('AND,((PROTOCOL,UDP),(DST-PORT,443)),REJECT'))
 // Dropping the shell groups must never leave a rule pointing at a name that
 // no longer exists: every policy token is a builtin or an emitted group.
@@ -279,19 +291,28 @@ for (const ruleLine of shadowrocketPersonal.split('[Rule]\n')[1].split('\n\n[URL
     )
 }
 // Nodes whose local syntax is unknown are skipped and reported in the header.
-const shadowrocketOnlyReality = convertToTarget(nodes.filter(node => node.type === 'vless'), 'shadowrocket', { rulePreset: 'basic' })
+const shadowrocketOnlyReality = convertToTarget(nodes.filter(node => node.type === 'vless'), 'shadowrocket', { rulePreset: 'personal' })
 assert.equal(shadowrocketOnlyReality, '', 'a subscription with only VLESS Reality nodes cannot build a Shadowrocket CONF profile')
 
-const clash = yaml.load(convertToTarget(nodes, 'clash', { rulePreset: 'basic' }).replace(/^#.*\n/gm, ''))
+// classic Clash: no VLESS / Hysteria / TUIC / AnyTLS / Snell, and no
+// rule-provider support, so the RULE-SET rules are degraded away.
+const clash = yaml.load(convertToTarget(nodes, 'clash', { rulePreset: 'personal' }).replace(/^#.*\n/gm, ''))
 assert.ok(!clash.proxies.some(proxy => proxy.type === 'vless'))
+assert.equal(clash['rule-providers'], undefined, 'classic Clash cannot load rule-providers')
+assert.ok(!clash.rules.some(rule => rule.startsWith('RULE-SET,')), 'classic Clash cannot use RULE-SET rules')
+assert.ok(!clash.rules.some(rule => rule.startsWith('AND,')), 'classic Clash has no logical rules')
+assert.match(clash.rules[clash.rules.length - 1], /^MATCH,/)
+const clashReport = convertToTargetDetailed(nodes, 'clash', { rulePreset: 'personal' }).report
+assert.ok(clashReport.degraded.get('RULE-SET rules not supported by Clash (classic)') > 0)
+assert.ok(clashReport.degraded.get('logical rules not supported by Clash (classic)') > 0)
 assert.equal(convertToTarget(nodes.filter(node => node.type === 'vless'), 'clash'), '')
 
-const mihomo = yaml.load(convertToTarget(nodes, 'mihomo', { rulePreset: 'basic' }).replace(/^#.*\n/gm, ''))
+const mihomo = yaml.load(convertToTarget(nodes, 'mihomo', { rulePreset: 'personal' }).replace(/^#.*\n/gm, ''))
 assert.ok(mihomo.proxies.some(proxy => proxy.type === 'vless' && proxy['reality-opts']))
 assert.ok(mihomo.proxies.some(proxy => proxy.type === 'ss' && proxy.plugin === 'obfs'))
 assertUnique(mihomo.proxies.map(proxy => proxy.name), 'Mihomo duplicate names')
 
-const stash = yaml.load(convertToTarget(nodes, 'stash', { rulePreset: 'basic' }).replace(/^#.*\n/gm, ''))
+const stash = yaml.load(convertToTarget(nodes, 'stash', { rulePreset: 'personal' }).replace(/^#.*\n/gm, ''))
 assert.ok(stash.proxies.some(proxy => proxy.type === 'hysteria' && proxy['up-speed'] === 100))
 assert.ok(stash.proxies.some(proxy => proxy.type === 'hysteria2' && proxy.auth === 'pass:word'))
 
@@ -302,6 +323,8 @@ assert.doesNotMatch(surge, /HTTP =[^\n]*username=/)
 assert.doesNotMatch(surge, /SOCKS5 =[^\n]*username=/)
 assert.match(surge, /salamander-password=obfspass/)
 assert.doesNotMatch(surge, / = tuic,/, 'Surge must not emit TUIC v5 credentials as a v4 token')
+assert.match(surge, /^# Skipped nodes: /m, 'Surge reports what it cannot express')
+assert.match(surge, /TUIC v5 not supported by Surge 1/)
 
 const surfboard = convertToTarget(nodes, 'surfboard')
 assert.doesNotMatch(surfboard, / = tuic,/)
@@ -311,12 +334,14 @@ assert.match(qx, new RegExp(`reality-base64-pubkey=${publicKey}`))
 assert.match(qx, /anytls=example\.com:443/)
 assert.match(qx, /obfs=http/)
 assert.match(qx, /obfs-host=example\.com/)
+assert.match(qx, /^# Skipped nodes: /m, 'Quantumult X reports what it cannot express')
 
 const loon = convertToTarget(nodes, 'loon')
 assert.match(loon, /obfs-name=http/)
 assert.match(loon, /obfs-host=example\.com/)
 assert.doesNotMatch(loon, /reality=true/)
 assert.match(loon, /public-key=/)
+assert.match(loon, /^# Skipped nodes: /m, 'Loon reports what it cannot express')
 
 const surgeTuicV4 = convertToTarget([{
     type: 'tuic',
@@ -329,9 +354,61 @@ const surgeTuicV4 = convertToTarget([{
 }], 'surge')
 assert.match(surgeTuicV4, /token=v4-token/)
 
-const singBox = JSON.parse(convertToTarget(nodes, 'sing-box'))
+// sing-box: snell is officially supported (version 4 or 6 only) and the
+// personal preset is translated into route rules and remote rule-sets.
+const singBox = JSON.parse(convertToTarget(nodes, 'singbox', { rulePreset: 'personal' }))
 assert.ok(singBox.outbounds.some(outbound => outbound.type === 'vless' && outbound.tls?.reality?.enabled))
 assert.ok(singBox.outbounds.some(outbound => outbound.type === 'shadowsocks' && outbound.plugin === 'obfs-local'))
+assert.ok(singBox.outbounds.some(outbound => outbound.type === 'block'), 'REJECT needs a block outbound')
+assert.equal(singBox.route.rule_set.length, 16, 'the personal preset references 16 sing-box rule-sets')
+for (const ruleSet of singBox.route.rule_set) {
+    assert.equal(ruleSet.type, 'remote')
+    assert.equal(ruleSet.format, 'binary')
+    assert.equal(ruleSet.download_detour, 'proxy')
+    assert.match(ruleSet.url, /^https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/[a-z-]+\.srs$/)
+}
+const singBoxTags = new Set(singBox.outbounds.map(outbound => outbound.tag))
+for (const rule of singBox.route.rules) {
+    assert.ok(singBoxTags.has(rule.outbound), `sing-box rule must point at an existing outbound: ${JSON.stringify(rule)}`)
+}
+assert.ok(singBox.route.rules.some(rule => rule.rule_set?.includes('ads') && rule.outbound === 'block'))
+assert.ok(singBox.route.rules.some(rule => rule.network?.[0] === 'udp' && rule.port?.[0] === 443), 'the Clash AND rule becomes one rule with both conditions')
+assert.ok(singBox.route.rules.some(rule => rule.port_range?.includes('1:79')))
+assert.equal(singBox.route.final, '🚀 Proxies')
+const singBoxSnell = JSON.parse(convertToTarget([
+    { type: 'snell', name: 'Snell4', server: 'example.com', port: 443, psk: 'psk', version: 4, obfs: 'http', obfsHost: 'example.com' }
+], 'singbox'))
+assert.ok(singBoxSnell.outbounds.some(outbound => outbound.type === 'snell' && outbound.version === 4 && outbound.obfs_mode === 'http'))
+const singBoxSnellReport = convertToTargetDetailed([
+    { type: 'snell', name: 'Snell3', server: 'example.com', port: 443, psk: 'psk', version: 3 }
+], 'singbox').report
+assert.match(
+    [...singBoxSnellReport.skipped.keys()][0],
+    /Snell version 3 not supported by sing-box/,
+    'sing-box only speaks the Snell version 4 and 6 wire protocols'
+)
+
+// The capability model is the single source of truth: the node types a
+// target declares are exactly the ones its family can render.
+for (const target of TARGET_DEFINITIONS) {
+    const familyTypes = FAMILY_NODE_TYPES[target.family] || []
+    for (const type of target.nodeTypes) {
+        assert.ok(familyTypes.includes(type), `${target.id} declares ${type}, which its family (${target.family}) cannot render`)
+    }
+    if (target.family !== 'share') {
+        assert.deepEqual(target.nodeTypes, familyTypes, `${target.id} should declare the node types of its family`)
+    }
+}
+assert.ok(familySupportsTransport('mihomo', 'grpc'))
+assert.ok(!familySupportsTransport('surge', 'grpc'))
+assert.ok(familySupportsSsPlugin('mihomo', 'obfs-local'))
+assert.ok(familySupportsSsPlugin('clash', 'obfs-local'), 'obfs-local is the same plugin as obfs')
+assert.ok(!familySupportsSsPlugin('surge', 'v2ray-plugin'))
+assert.ok(familySupportsTuic('mihomo', { token: 'x' }))
+assert.ok(familySupportsTuic('mihomo', { uuid: 'x', password: 'y' }))
+assert.ok(!familySupportsTuic('surge', { uuid: 'x', password: 'y' }), 'Surge only speaks TUIC v4')
+assert.ok(familySupportsTuic('singbox', { uuid: 'x', password: 'y' }))
+assert.ok(!familySupportsTuic('singbox', { token: 'x' }), 'sing-box only speaks TUIC v5')
 
 const dedupeFixture = [
     { type: 'vmess', name: 'A', server: 'same.example.com', port: 443, uuid: 'uuid-a' },
@@ -381,7 +458,7 @@ assert.equal(addEmoji('澳门 01'), '🇲🇴 澳门 01')
 assert.equal(addEmoji('Malaysia 01'), '🇲🇾 Malaysia 01')
 assert.equal(addEmoji('中国澳门 01'), '🇲🇴 中国澳门 01', 'Macau must win over China')
 assert.equal(addEmoji('中国台湾 01'), '🇹🇼 中国台湾 01', 'Taiwan must win over China')
-assert.equal(addEmoji('印度尼西亚 01'), '🇮🇩 印度尼西亚 01', 'Indonesia must win over India')
+assert.equal(addEmoji('印度尼西亚 01'), '🇮🇩 印度尼西亚 01', 'Indonesia must win over China')
 assert.equal(addEmoji('🌐 [Romania] 罗马尼亚稳定'), '🇷🇴 [Romania] 罗马尼亚稳定', 'Oman must not match Romania')
 assert.equal(addEmoji('🌐 [Oman] 阿曼稳定'), '🇴🇲 [Oman] 阿曼稳定')
 assert.equal(addEmoji('🌐 [Argentina] 阿根廷稳定'), '🇦🇷 [Argentina] 阿根廷稳定')

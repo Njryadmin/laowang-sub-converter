@@ -21,7 +21,7 @@
         </div>
 
         <label class="field">
-          <span>分流规则模板{{ rulePresetEnabled ? '' : '（仅 YAML / Shadowrocket）' }}</span>
+          <span>分流规则模板{{ rulePresetEnabled ? '' : '（仅 YAML / sing-box JSON / Shadowrocket）' }}</span>
           <select class="select" v-model="options.rulePreset" :disabled="!rulePresetEnabled">
             <option v-for="preset in rulePresets" :key="preset.value" :value="preset.value" :title="preset.description">
               {{ preset.label }}
@@ -82,7 +82,7 @@ const options = reactive({
   filter: props.modelValue.filter ?? '',
   exclude: props.modelValue.exclude ?? '',
   rename: props.modelValue.rename ?? '',
-  rulePreset: props.modelValue.rulePreset ?? 'basic'
+  rulePreset: props.modelValue.rulePreset ?? 'personal'
 })
 
 const switches = [

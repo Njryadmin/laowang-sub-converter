@@ -1,0 +1,162 @@
+# 协议与客户端支持矩阵
+
+本文件描述本服务**当前声明并实际输出**的能力：每个目标客户端能接收哪些节点类型、能承载哪种规则模板，以及转换过程中被跳过（skipped）或降级（degraded）的部分如何显式上报。
+
+- 能力模型的唯一来源是 [`shared/protocols.js`](../shared/protocols.js)（家族档案）与 [`shared/targets.js`](../shared/targets.js)（目标定义）；本文件与代码不允许各写一份，能力表由家族档案派生，派生逻辑在 `shared/protocols.js` 的 `FAMILY_NODE_TYPES`。
+- **声明节点类型**：该目标在转换时允许输出的节点类型。订阅里其它类型的节点会被跳过，并写进转换报告。
+- **规则模板**：该目标能否使用 `rulePreset`，取值 `full` / `inline` / `none`，含义见[规则模板能力](#3-规则模板能力)。
+- 证据强度分级见[证据分级](#6-证据分级)：部分客户端**未取得官方逐项文档**，其能力表依据现有实现与客户端公开的协议列表推断，不能当成官方逐项确认的事实。
+
+## 1. 协议与家族能力
+
+9 个家族覆盖 21 个目标。同一个家族里的目标共享同一份协议能力，只在输出格式上有差别。
+
+| 家族 | 传输方式 | SS 插件 | TUIC | ShadowsocksR | VLESS | Snell | AnyTLS | Hysteria v1 | Hysteria2 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mihomo | tcp / ws / grpc | obfs, obfs-local, v2ray-plugin | v4 + v5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| clash | tcp / ws | obfs | 不支持 | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| singbox | tcp / ws / grpc | obfs, obfs-local, v2ray-plugin | 仅 v5 | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| surge | tcp / ws | obfs, obfs-local | 仅 v4 | ✗ | ✗ | ✓ | ✓ | ✗ | ✓ |
+| surfboard | tcp / ws | obfs, obfs-local | 不支持 | ✗ | ✗ | ✓ | ✓ | ✗ | ✓ |
+| quantumultx | tcp / ws | obfs | 不支持 | ✗ | ✓ | ✗ | ✓ | ✗ | ✗ |
+| loon | tcp / ws | obfs, obfs-local | 不支持 | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ |
+| shadowrocket | tcp / ws | obfs, obfs-local | 仅 v5 | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ |
+| share | tcp / ws / grpc | obfs, obfs-local, v2ray-plugin | v4 + v5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+几点说明：
+
+- `obfs` 与 `obfs-local` 是同一个 simple-obfs 插件的两个名字，按同一个插件处理。
+- `v2ray-plugin` 只有 **mihomo 系、sing-box 系和分享链接（share）** 支持；其它家族遇到带 `v2ray-plugin` 的 SS 节点会跳过该节点并上报。
+- 传输方式指节点行能表达的传输：`tcp` / `ws` / `grpc`。家族不支持某个传输时，该节点被跳过并上报（例：`GRPC transport not supported by Surge`）。
+- TUIC 版本按节点自身的形态区分：带 `token` 而无 `password` 的是 v4，带 `uuid` + `password` 的是 v5。
+- `share` 家族指 Base64 分享链接（v2rayN / v2rayNG / v2rayU，以及 Shadowrocket 的默认输出）。链接本身能带全量字段，但导入链接的客户端各自只接受一部分协议，所以每个分享链接目标的声明节点类型由 `shared/targets.js` 单独收窄。
+
+## 2. 21 个目标
+
+| 目标 id | 名称 | 格式 | 家族 | 声明节点类型 | 规则模板 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `clashmeta` | Clash Meta | yaml | mihomo | ss, vmess, trojan, http, socks5, ssr, vless, hysteria, hysteria2, tuic, snell, anytls（12） | full | 协议面最全，支持 `RULE-SET` 远程规则集 |
+| `mihomo` | Mihomo | yaml | mihomo | 同上（12） | full | 与 `clashmeta` 同族同能力，输出 `sniffer:` + `dns:` |
+| `stash` | Stash | yaml | mihomo | 同上（12） | full | hysteria 字段与 mihomo 不同，按 Stash 语法输出；不输出 `sniffer` |
+| `clash` | Clash (classic) | yaml | clash | ss, vmess, trojan, http, socks5, ssr（6） | inline | 不支持 VLESS / Hysteria / TUIC / AnyTLS / Snell / gRPC，也没有 rule-provider；`personal` 预设降级为内联规则 |
+| `clashverge` | Clash Verge | yaml | mihomo | 同上（12） | full | 桌面客户端，协议能力同 `clashmeta`，同样输出 `sniffer:` + `dns:` |
+| `clashnyanpasu` | Clash Nyanpasu | yaml | mihomo | 同上（12） | full | 桌面客户端，协议能力同 `clashmeta`，同样输出 `sniffer:` + `dns:` |
+| `flclash` | FlClash | yaml | mihomo | 同上（12） | full | Flutter 客户端，协议能力同 `clashmeta`，同样输出 `sniffer:` + `dns:` |
+| `singbox` | sing-box | json | singbox | ss, vmess, trojan, http, socks5, vless, hysteria, hysteria2, tuic, snell, anytls（11） | full | 规则模板翻译成 `route.rules` + `route.rule_set`；无 ShadowsocksR outbound |
+| `hiddify` | Hiddify | json | singbox | 同上（11） | full | 同 `singbox` |
+| `nekobox` | NekoBox | json | singbox | 同上（11） | full | 同 `singbox` |
+| `sfa` | SFA | json | singbox | 同上（11） | full | 同 `singbox` |
+| `sfi` | SFI | json | singbox | 同上（11） | full | 同 `singbox` |
+| `sfm` | SFM | json | singbox | 同上（11） | full | 同 `singbox` |
+| `surge` | Surge | conf | surge | ss, vmess, trojan, http, socks5, hysteria2, tuic, snell, anytls（9） | none | 只支持 TUIC v4（token），TUIC v5 节点被跳过并上报；不提供规则模板选项 |
+| `surfboard` | Surfboard | conf | surfboard | ss, vmess, trojan, http, socks5, hysteria2, snell, anytls（8） | none | 不支持 TUIC；不提供规则模板选项 |
+| `quantumultx` | Quantumult X | text | quantumultx | ss, vmess, trojan, http, socks5, vless, anytls（7） | none | 不支持 TUIC / Snell / Hysteria；不提供规则模板选项 |
+| `loon` | Loon | conf | loon | ss, vmess, trojan, http, socks5, ssr, vless, hysteria2, anytls（9） | none | 不支持 TUIC / Snell；不提供规则模板选项 |
+| `shadowrocket` | Shadowrocket | base64（无预设）/ conf（带预设） | shadowrocket | ss, vmess, trojan, http, socks5, ssr, vless, hysteria2, tuic, snell, anytls（11） | full | 默认输出 Base64 分享链接；带 `rulePreset` 时输出 `.conf`，`RULE-SET` 换成规则集 URL |
+| `v2rayn` | V2RayN | base64 | share | ss, vmess, vless, trojan, hysteria2, tuic, http, socks5, anytls（9） | none | 只输出分享链接；按 V2RayN 接受的协议子集收窄 |
+| `v2rayng` | V2RayNG | base64 | share | ss, vmess, vless, trojan, http, socks5（6） | none | 只输出分享链接；按 V2RayNG 接受的协议子集收窄 |
+| `v2rayu` | V2rayU | base64 | share | ss, vmess（2） | none | 只输出分享链接；只接受 ss / vmess |
+
+目标特有的降级与跳过行为：
+
+- **经典 Clash（`clash`）**：不支持 VLESS / Hysteria / TUIC / AnyTLS / Snell / gRPC，也没有 rule-provider。带 `personal` 预设时，预设里的 **32 条 `RULE-SET` 规则**和 **1 条逻辑规则**（`AND`）会被丢弃，并在文件头 `# Degraded:` 里写明条数；配置里不再出现 `rule-providers`。
+- **sing-box 系（6 个目标）**：没有 ShadowsocksR outbound，SSR 节点被跳过并上报；TUIC 只支持 v5，v4 节点被跳过；Snell 只支持 v4 / v6，其它版本或不受支持的混淆方式会被跳过并上报。
+- **Surge**：只支持 TUIC v4（token），TUIC v5 节点被跳过并上报。
+- **Shadowrocket**：官方文档里的 `[Proxy]` 本地语法只有 ss / vmess / vless / http(s) / socks5 / trojan。VLESS Reality、gRPC 传输没有本地语法，SSR 也没有本地语法——但 Shadowrocket 能导入 `ssr://` 分享链接，所以**分享链接模式包含 SSR**，**CONF 模板模式跳过 SSR** 并上报。
+- **分享链接族（`v2rayn` / `v2rayng` / `v2rayu`）**：不提供规则模板选项，只输出节点链接。
+
+## 3. 规则模板能力
+
+| 能力 | 含义 | 目标 |
+| --- | --- | --- |
+| `full` | 能加载 `RULE-SET` 远程规则集，模板原样生效 | mihomo 系（`clashmeta` / `mihomo` / `stash` / `clashverge` / `clashnyanpasu` / `flclash`）、sing-box 系（`singbox` / `hiddify` / `nekobox` / `sfa` / `sfi` / `sfm`）、`shadowrocket` |
+| `inline` | 只认内联规则（`DOMAIN-*` / `GEOIP` / `DST-PORT` / `MATCH`），provider 型模板必须降级 | `clash`（经典 Clash） |
+| `none` | 根本不提供规则模板选项 | `surge` / `surfboard` / `quantumultx` / `loon` / `v2rayn` / `v2rayng` / `v2rayu` |
+
+`personal` 预设共 39 条规则：32 条 `RULE-SET` + 1 条逻辑规则（`AND`）+ 6 条内联规则（`DOMAIN`、`GEOIP,CN`、3 条 `DST-PORT`、`MATCH`）。
+
+- 在 `full` 客户端上，39 条规则全部保留。
+- 在 `clash`（经典 Clash）上，32 条 `RULE-SET` 与 1 条逻辑规则被丢弃（配置里不再出现 `rule-providers`），条数写进文件头 `# Degraded:`。
+- 在 `none` 客户端上，请求里的 `rulePreset` 不生效，输出里不含任何模板规则。
+
+## 4. sing-box 规则模板映射
+
+sing-box 系 6 个目标把 Clash 语法的模板翻译成 sing-box 的路由结构：`route.rule_set`（远程 `.srs` 二进制规则集）+ `route.rules`，每个策略组对应一个 `selector` / `urltest` outbound。
+
+规则集来自 [Njryadmin/personal-rules](https://github.com/Njryadmin/personal-rules) 的 `dist/rules/<name>.srs`，经 jsDelivr CDN 分发（实测 HTTP 200）。raw 与 `-cdn` 两个 provider 指向同一个规则集，只保留 jsDelivr 一条，重复规则会被去重。
+
+| Clash 语法 | sing-box 写法 | 说明 |
+| --- | --- | --- |
+| `RULE-SET,<名称>,<策略>` | `route.rule_set` + `route.rules` 的 `rule_set` | 远程规则集：`type: remote`、`format: binary`、`download_detour: proxy` |
+| `DOMAIN,<域名>` | `domain: ["<域名>"]` | 一对一映射 |
+| `DOMAIN-SUFFIX,<后缀>` | `domain_suffix: ["<后缀>"]` | 一对一映射 |
+| `DOMAIN-KEYWORD,<关键词>` | `domain_keyword: ["<关键词>"]` | 一对一映射 |
+| `IP-CIDR,<网段>` | `ip_cidr` / `ip_cidr6` | 按是否含 `:` 选择字段 |
+| `SRC-IP-CIDR,<网段>` | `source_ip_cidr` / `source_ip_cidr6` | 按是否含 `:` 选择字段 |
+| `DST-PORT,<端口>` | `port` / `port_range` | 单端口与 `1-79` 这类区间都能表达 |
+| `SRC-PORT,<端口>` | `source_port` / `source_port_range` | 同上 |
+| `PROCESS-NAME,<进程>` | `process_name: ["<进程>"]` | 一对一映射 |
+| `NETWORK,tcp\|udp` | `network: ["udp"]` | 仅在条件里使用 |
+| `GEOIP,CN,<策略>` | `rule_set: ["cn"]` | sing-box 1.12 起移除了 geoip / geosite 规则，改用规则集 |
+| `GEOIP,LAN,<策略>` | ✗ 不支持 | 私有网段需要显式写 route 规则，该规则被丢弃并上报 |
+| `AND,((A),(B)),<策略>` | 单条带多个条件的规则 | sing-box 1.11 起移除了 `and` / `or` / `not` 字段；多个条件合并到同一条规则里 |
+| `OR,...` | ✗ 不支持 | 无法表达，丢弃并上报 |
+| `NOT,...` | ✗ 不支持 | 无法表达，丢弃并上报 |
+| `MATCH,<策略>` | `route.final` | 最终出口 |
+| 策略组 | 每组一个 `selector` / `urltest` outbound | 组名即 outbound 的 `tag` |
+
+## 5. 显式上报机制
+
+转换器不再静默丢弃节点与规则：每个被跳过（skipped）或降级（degraded）的项目都会被记录，并按输出格式选择承载方式。
+
+| 输出格式 | 承载方式 |
+| --- | --- |
+| YAML、Surge / Surfboard CONF、Quantumult X 文本片段、Loon、Shadowrocket CONF | 文件头 `#` 注释 |
+| Base64 分享链接、sing-box JSON | HTTP 响应头 `X-Laowang-Report` |
+
+Base64 链接与 sing-box JSON 的 schema 是严格的，塞不进未知字段，所以走响应头。响应头的值是 URI 编码后的 JSON，结构为 `{"skipped": {...}, "degraded": {...}, "notes": [...]}`。
+
+文件头注释样例：
+
+```text
+# Skipped nodes: TUIC v5 not supported by Surge 1
+# Degraded: RULE-SET rules not supported by Clash (classic) 32, logical rules not supported by Clash (classic) 1
+```
+
+响应头样例（解码后的 JSON）：
+
+```json
+{
+  "skipped": { "TUIC v5 not supported by sing-box": 1 },
+  "degraded": {},
+  "notes": []
+}
+```
+
+`skipped` 表示客户端根本表达不了这个节点（节点不在输出里）；`degraded` 表示客户端能表达这个节点，但某个特性（传输方式、插件、规则类型）被降级处理。
+
+## 6. 证据分级
+
+| 家族 | 证据来源 | 级别 |
+| --- | --- | --- |
+| mihomo / Clash.Meta | [wiki.metacubex.one/config/proxies/](https://wiki.metacubex.one/config/proxies/) | 有官方文档 |
+| sing-box | [sing-box.sagernet.org/configuration/outbound/](https://sing-box.sagernet.org/configuration/outbound/) 与 [outbound/snell/](https://sing-box.sagernet.org/configuration/outbound/snell/) | 有官方文档 |
+| Stash | [stash.wiki/config/rule-providers/](https://stash.wiki/config/rule-providers/) | 有官方文档 |
+| Shadowrocket | [GMOogway/shadowrocket-rules 文档](https://github.com/GMOogway/shadowrocket-rules/blob/master/docs/01.shadowrocket_configure.md) | 有公开文档（非厂商官方） |
+| Surge、Surfboard、Quantumult X、Loon、经典 Clash、v2rayU | 官方手册抓不到（Surge 手册 URL 返回 404，Surfboard / Quantumult X / Loon 的 wiki 是 JS 渲染或内容极简） | **未取得官方逐项文档** |
+
+未取得官方逐项文档的家族，其能力表**依据现有实现与客户端公开的协议列表推断**，不是官方逐项确认的事实。
+
+真机验证情况：
+
+- iOS 上的 Shadowrocket、Quantumult X、Loon **没有在真机上验证过**，相关输出依据手册与社区配置样本推断。
+- sing-box 生成的配置已用官方 `sing-box check`（v1.14.11）校验通过，但**没有在真实客户端里跑过**。
+- mihomo 系生成的 YAML 已通过 mihomo 内核 `-t` 校验（含 `personal` 模板），**逐域名 DNS 分流结果未在真机上验证**。
+
+## 7. 已知限制与待办
+
+- **Surge 的 TUIC v5**：Surge 只支持 TUIC v4（token），v5 节点会被跳过。是否可以用别的字段表达 v5，待拿到官方手册后确认。
+- **Shadowrocket 的 SSR 本地语法**：官方文档的 `[Proxy]` 本地语法没有 SSR；分享链接模式包含 SSR，CONF 模板模式跳过并上报。等官方补上本地语法后再补齐。
+- **经典 Clash 的规则模板**：`personal` 预设的 32 条 `RULE-SET` 与 1 条逻辑规则在 `clash` 上被丢弃，目前只写进 `# Degraded:` 计数，没有等价的内联替代。
+- **sing-box 的 `OR` / `NOT` 规则**：sing-box 1.11 移除了逻辑字段，这两类规则无法表达，只能丢弃并上报。
+- **各客户端真机验证**：Surge / Surfboard / Quantumult X / Loon / Shadowrocket / sing-box 系客户端都还没在真机上跑过完整配置，后续应逐个客户端导入验证。

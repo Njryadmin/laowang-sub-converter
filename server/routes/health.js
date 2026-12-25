@@ -1,7 +1,8 @@
 import express from 'express'
 import net from 'net'
 import { parseSubscription } from '../utils/parsers.js'
-import { convertToTarget } from '../utils/converters.js'
+import { convertToTargetDetailed } from '../utils/converters.js'
+import { reportSummary } from '../utils/report.js'
 import { extensionForTarget, isSupportedTarget, normalizeTarget, supportedTargets } from '../utils/targets.js'
 import { assertHostAllowed, fetchSubscriptionContent } from '../utils/subscription.js'
 
@@ -14,9 +15,10 @@ const MAX_NODES_PER_CHECK = 100
 const MIN_TIMEOUT_MS = 250
 const MAX_TIMEOUT_MS = 10000
 const MAX_CONCURRENT = 10
-// Online-node exports always use the standard preset, matching the previous
-// YAML behaviour; Shadowrocket therefore exports a CONF profile (.conf).
-const EXPORT_OPTIONS = { udp: true, skipCert: false, rulePreset: 'standard' }
+// Online-node exports use the only built-in rule preset, `personal`, so the
+// export carries the same routing rules as a normal conversion; Shadowrocket
+// therefore exports a CONF profile (.conf).
+const EXPORT_OPTIONS = { udp: true, skipCert: false, rulePreset: 'personal' }
 
 async function testNodeConnection(server, port, timeout = 5000) {
     try {
@@ -142,8 +144,8 @@ router.post('/check', async (req, res) => {
             ? Math.round(onlineResults.reduce((sum, item) => sum + item.latency, 0) / onlineResults.length)
             : 0
         const exportConfig = onlineNodes.length
-            ? convertToTarget(onlineNodes, exportTarget, EXPORT_OPTIONS)
-            : ''
+            ? convertToTargetDetailed(onlineNodes, exportTarget, EXPORT_OPTIONS)
+            : { content: '', report: null }
 
         res.json({
             nodes: results.map(({ node, index, ...item }) => item),
@@ -156,7 +158,8 @@ router.post('/check', async (req, res) => {
                 maxLatency: onlineResults.length ? Math.max(...onlineResults.map(item => item.latency)) : 0
             },
             exportTarget,
-            exportConfig,
+            exportConfig: exportConfig.content,
+            report: reportSummary(exportConfig.report),
             exportFileName: `online-nodes.${extensionForTarget(exportTarget, EXPORT_OPTIONS)}`
         })
     } catch (error) {

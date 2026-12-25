@@ -1,6 +1,7 @@
 import express from 'express'
 import { parseSubscription } from '../utils/parsers.js'
-import { convertToTarget } from '../utils/converters.js'
+import { convertToTargetDetailed } from '../utils/converters.js'
+import { reportHeaderValue, reportSummary } from '../utils/report.js'
 import { applyNodeOptions } from '../utils/nodes.js'
 import { contentTypeForTarget, extensionForTarget, isSupportedTarget, normalizeTarget, supportedTargets } from '../utils/targets.js'
 import { fetchSubscriptionContent } from '../utils/subscription.js'
@@ -47,7 +48,7 @@ router.get('/', async (req, res) => {
             return res.status(422).json({ error: 'No supported nodes found in subscription' })
         }
 
-        const output = convertToTarget(nodes, target, {
+        const { content: output, report } = convertToTargetDetailed(nodes, target, {
             udp: udp === '1',
             skipCert: scert === '1',
             rulePreset
@@ -59,6 +60,10 @@ router.get('/', async (req, res) => {
         const outputOptions = { rulePreset: typeof rulePreset === 'string' ? rulePreset.trim() : '' }
         res.setHeader('Content-Type', contentTypeForTarget(target, outputOptions))
         res.setHeader('Content-Disposition', `attachment; filename="config.${extensionForTarget(target, outputOptions)}"`)
+        // Formats that cannot carry `#` comments (Base64 share links, sing-box
+        // JSON) report what they could not express through this header.
+        const reportValue = reportHeaderValue(report)
+        if (reportValue) res.setHeader('X-Laowang-Report', reportValue)
         res.send(output)
     } catch (error) {
         console.error('Conversion error:', error)

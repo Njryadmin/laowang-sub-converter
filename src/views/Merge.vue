@@ -27,7 +27,7 @@
           </label>
 
           <label class="field">
-            <span>规则模板{{ supportsRulePreset ? '' : '（仅 YAML / Shadowrocket）' }}</span>
+            <span>规则模板{{ supportsRulePreset ? '' : '（仅 YAML / sing-box JSON / Shadowrocket）' }}</span>
             <select class="select" v-model="options.rulePreset" :disabled="!supportsRulePreset">
               <option v-for="preset in rulePresets" :key="preset.value" :value="preset.value" :title="preset.description">
                 {{ preset.label }}
@@ -149,7 +149,7 @@ const options = reactive({
   include: '',
   exclude: '',
   rename: '',
-  rulePreset: 'standard'
+  rulePreset: 'personal'
 })
 
 const targets = TARGET_DEFINITIONS.map(client => ({

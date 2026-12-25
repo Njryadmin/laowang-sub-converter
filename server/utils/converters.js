@@ -1,5 +1,5 @@
 import yaml from 'js-yaml'
-import { applyRulePreset, filterPresetNodes } from './rules.js'
+import { applyRulePreset, filterPresetNodes, resolveRulePreset, DEFAULT_RULE_PRESET } from './rules.js'
 import { base64 } from './parsers.js'
 import {
     BASE64_TARGETS,
@@ -8,37 +8,82 @@ import {
     normalizeTarget,
     supportedNodeTypesForTarget
 } from './targets.js'
+import { getTargetDefinition } from '../../shared/targets.js'
+import {
+    familySupportsSsPlugin,
+    familySupportsTransport,
+    familySupportsTuic
+} from '../../shared/protocols.js'
+import { createReport, degradeNode, addNote, reportHeaderLines, skipNode } from './report.js'
+import { buildSingBoxRulePlan } from './singbox-rules.js'
 
 export function convertToTarget(nodes, target, options = {}) {
+    return convertToTargetDetailed(nodes, target, options).content
+}
+
+// Same conversion as `convertToTarget`, but it also returns the report of
+// everything the target client could not express: nodes that had to be
+// skipped, features that had to be degraded and the notes about them.
+// The report is rendered as `#` comment lines in the header of the formats
+// that allow comments and as an HTTP response header for the ones that do
+// not (Base64 share links, sing-box JSON).
+export function convertToTargetDetailed(nodes, target, options = {}) {
     const normalized = normalizeTarget(target)
-    const compatibleNodes = prepareNodes(nodes, normalized)
-    if (!compatibleNodes.length) return ''
+    const report = createReport()
+    const compatibleNodes = prepareNodes(nodes, normalized, report)
+    if (!compatibleNodes.length) return { content: '', report }
     const safeOptions = {
         udp: options.udp !== false,
         skipCert: options.skipCert === true,
         rulePreset: typeof options.rulePreset === 'string' ? options.rulePreset.trim() : ''
     }
 
-    if (YAML_TARGETS.has(normalized)) return convertToClash(compatibleNodes, safeOptions, normalized)
-    if (normalized === 'surge' || normalized === 'surfboard') return convertToSurge(compatibleNodes, safeOptions, normalized)
-    if (normalized === 'quantumultx') return convertToQuantumultX(compatibleNodes, safeOptions)
-    if (normalized === 'loon') return convertToLoon(compatibleNodes, safeOptions)
+    let content = ''
+    if (YAML_TARGETS.has(normalized)) content = convertToClash(compatibleNodes, safeOptions, normalized, report)
+    else if (normalized === 'surge' || normalized === 'surfboard') content = convertToSurge(compatibleNodes, safeOptions, normalized, report)
+    else if (normalized === 'quantumultx') content = convertToQuantumultX(compatibleNodes, safeOptions, report)
+    else if (normalized === 'loon') content = convertToLoon(compatibleNodes, safeOptions, report)
     // Shadowrocket keeps Base64 share links by default; when a rule preset is
     // requested it switches to a Surge-compatible CONF profile (proxies,
     // policy groups and rules in one file).
-    if (normalized === 'shadowrocket' && safeOptions.rulePreset) return convertToShadowrocket(compatibleNodes, safeOptions)
-    if (BASE64_TARGETS.has(normalized)) return convertToBase64(compatibleNodes)
-    if (SING_BOX_TARGETS.has(normalized)) return convertToSingBox(compatibleNodes, safeOptions)
-    return ''
+    else if (normalized === 'shadowrocket' && safeOptions.rulePreset) content = convertToShadowrocket(compatibleNodes, safeOptions, report)
+    else if (BASE64_TARGETS.has(normalized)) content = convertToBase64(compatibleNodes, report)
+    else if (SING_BOX_TARGETS.has(normalized)) content = convertToSingBox(compatibleNodes, safeOptions, report)
+    return { content, report }
 }
 
-function convertToClash(nodes, options, target) {
-    const presetId = options.rulePreset || 'basic'
+function convertToClash(nodes, options, target, report) {
+    const resolved = resolveRulePreset(options.rulePreset)
+    const presetId = resolved.id || DEFAULT_RULE_PRESET
+    if (resolved.fallback) {
+        addNote(report, `unknown rule preset "${resolved.requested}", using "${presetId}"`)
+    }
     const keptNodes = filterPresetNodes(nodes, presetId)
-    const proxies = keptNodes.map(node => toClashProxy(node, options, target)).filter(Boolean)
+    const proxies = keptNodes.map(node => toClashProxy(node, options, target, report)).filter(Boolean)
     if (!proxies.length) return ''
     const names = proxies.map(proxy => proxy.name)
-    const { proxyGroups, rules, ruleProviders } = applyRulePreset(names, presetId)
+    const applied = applyRulePreset(names, presetId)
+    let rules = applied.rules
+    let ruleProviders = applied.ruleProviders
+    const definition = getTargetDefinition(target)
+    if (definition && definition.ruleTemplates === 'inline') {
+        // Classic Clash understands inline rules only. The RULE-SET rules of
+        // the personal preset point at remote rule-providers, which classic
+        // Clash cannot load, and the logical rules (AND / OR / NOT) are a
+        // Clash.Meta feature as well, so both are dropped with an explicit
+        // report instead of producing a config the client would reject.
+        const droppedRuleSets = rules.filter(rule => /^RULE-SET\s*,/i.test(rule))
+        const droppedLogical = rules.filter(rule => /^(?:AND|OR|NOT)\s*,/i.test(rule))
+        if (droppedRuleSets.length) {
+            degradeNode(report, `RULE-SET rules not supported by ${definition.name} (classic)`, droppedRuleSets.length)
+        }
+        if (droppedLogical.length) {
+            degradeNode(report, `logical rules not supported by ${definition.name} (classic)`, droppedLogical.length)
+        }
+        rules = rules.filter(rule => !/^RULE-SET\s*,/i.test(rule) && !/^(?:AND|OR|NOT)\s*,/i.test(rule))
+        ruleProviders = undefined
+    }
+    const proxyGroups = applied.proxyGroups
     const sniffer = clashSnifferConfig(target)
     const config = {
         ...(sniffer ? { sniffer } : {}),
@@ -54,6 +99,7 @@ function convertToClash(nodes, options, target) {
         `# Nodes: ${proxies.length}`,
         `# Target: ${target}`,
         `# Rule preset: ${presetId}`,
+        ...reportHeaderLines(report),
         `# Generated: ${new Date().toISOString()}`,
         '',
         yaml.dump(config, {
@@ -166,7 +212,7 @@ function clashDirectGroups(groups) {
 // - presets with rule-providers (e.g. personal): every rule-set routed to
 //   DIRECT or REJECT resolves through domestic DNS, so mainland sites keep
 //   their local CDN answers and blocked lookups never reach foreign DNS;
-// - inline presets (basic/standard/...): DOMAIN and DOMAIN-SUFFIX rules routed
+// - presets without rule-providers: DOMAIN and DOMAIN-SUFFIX rules routed
 //   to DIRECT / REJECT (or to a group that resolves to DIRECT / REJECT) become
 //   matching domain wildcards.
 function clashNameserverPolicy(rules, providers, groups) {
@@ -245,8 +291,40 @@ function clashLegacyDnsConfig(target) {
     return dns
 }
 
-function toClashProxy(node, options, target) {
+// Why a node cannot be expressed by the target client at all, or '' when it
+// can. The reason is reported instead of dropping the node silently.
+function unsupportedReason(node, family, targetName) {
+    if (!node) return 'invalid node'
+    if (node.type === 'tuic' && !familySupportsTuic(family, node)) {
+        const version = node.token && !node.password ? 'v4' : 'v5'
+        return `TUIC ${version} not supported by ${targetName}`
+    }
+    if (node.plugin && !familySupportsSsPlugin(family, node.plugin)) {
+        return `SS plugin ${node.plugin} not supported by ${targetName}`
+    }
+    if (node.network && node.network !== 'tcp' && !familySupportsTransport(family, node.network)) {
+        return `${node.network.toUpperCase()} transport not supported by ${targetName}`
+    }
+    return ''
+}
+
+function familyOf(target) {
+    const definition = getTargetDefinition(target)
+    return definition ? definition.family : 'share'
+}
+
+function targetNameOf(target) {
+    const definition = getTargetDefinition(target)
+    return definition ? definition.name : String(target || '')
+}
+
+function toClashProxy(node, options, target, report) {
     const extended = target !== 'clash'
+    const unsupported = unsupportedReason(node, familyOf(target), targetNameOf(target))
+    if (unsupported) {
+        skipNode(report, unsupported)
+        return null
+    }
     const base = {
         name: node.name,
         server: node.server,
@@ -425,20 +503,33 @@ function withTransport(proxy, node) {
     return dropUndefined(proxy)
 }
 
-function convertToSurge(nodes, options, target) {
+function convertToSurge(nodes, options, target, report) {
     const proxies = nodes
-        .map(node => ({ node, line: toSurgeLine(node, options, target) }))
+        .map(node => ({ node, line: toSurgeLine(node, options, target, report) }))
         .filter(item => item.line)
-    const lines = ['[Proxy]']
-    for (const proxy of proxies) lines.push(proxy.line)
     if (!proxies.length) return ''
+
+    const lines = [
+        '# Generated by LaoWang Sub Converter',
+        `# Nodes: ${proxies.length}`,
+        `# Target: ${target}`,
+        ...reportHeaderLines(report),
+        '',
+        '[Proxy]'
+    ]
+    for (const proxy of proxies) lines.push(proxy.line)
 
     lines.push('', '[Proxy Group]', `PROXY = select, ${proxies.map(item => inlineName(item.node.name)).join(', ')}`)
     lines.push('', '[Rule]', 'GEOIP,CN,DIRECT', 'FINAL,PROXY')
     return lines.join('\n')
 }
 
-function toSurgeLine(node, options, target) {
+function toSurgeLine(node, options, target, report) {
+    const unsupported = unsupportedReason(node, familyOf(target), targetNameOf(target))
+    if (unsupported) {
+        skipNode(report, unsupported)
+        return ''
+    }
     const name = inlineName(node.name)
     const server = formatHost(node.server)
     switch (node.type) {
@@ -476,7 +567,11 @@ function toSurgeLine(node, options, target) {
                 `udp-relay=${options.udp}`
             ])
         case 'tuic':
-            if (!node.token) return ''
+            // Surge speaks TUIC v4 (token) only; a v5 node is skipped above.
+            if (!node.token) {
+                skipNode(report, `TUIC v5 not supported by ${targetNameOf(target)}`)
+                return ''
+            }
             return appendParts(`${name} = tuic, ${server}, ${node.port}, token=${confValue(node.token)}`, [
                 node.alpn?.length && `alpn=${node.alpn[0]}`,
                 node.sni && `sni=${confValue(node.sni)}`,
@@ -500,6 +595,7 @@ function toSurgeLine(node, options, target) {
                 (node.tls && options.skipCert) && 'skip-cert-verify=true'
             ])
         default:
+            skipNode(report, `${String(node.type || 'unknown').toUpperCase()} not supported by ${targetNameOf(target)}`)
             return ''
     }
 }
@@ -581,20 +677,22 @@ const SHADOWROCKET_URL_REWRITE_LINES = [
 const SHADOWROCKET_HOME_POLICY = 'PROXY'
 const SHADOWROCKET_BUILTIN_POLICIES = ['DIRECT', 'REJECT', SHADOWROCKET_HOME_POLICY]
 
-function convertToShadowrocket(nodes, options) {
-    const presetId = options.rulePreset || 'basic'
+function convertToShadowrocket(nodes, options, report) {
+    const resolved = resolveRulePreset(options.rulePreset)
+    const presetId = resolved.id || DEFAULT_RULE_PRESET
+    if (resolved.fallback) {
+        addNote(report, `unknown rule preset "${resolved.requested}", using "${presetId}"`)
+    }
     const keptNodes = filterPresetNodes(nodes, presetId)
     // Reserve the builtin policy names so a node or group called PROXY /
     // DIRECT / REJECT can never shadow a builtin (it gets a " #2" suffix).
     const usedNames = new Set(SHADOWROCKET_BUILTIN_POLICIES.map(name => name.toLocaleLowerCase()))
     const proxies = []
-    const skipped = new Map()
 
     for (const node of keptNodes) {
         const body = shadowrocketProxyBody(node, options)
         if (!body) {
-            const reason = shadowrocketSkipReason(node)
-            skipped.set(reason, (skipped.get(reason) || 0) + 1)
+            skipNode(report, shadowrocketSkipReason(node))
             continue
         }
         const baseName = inlineName(node.name)
@@ -651,9 +749,7 @@ function convertToShadowrocket(nodes, options) {
         `# Nodes: ${proxies.length}`,
         '# Target: shadowrocket',
         `# Rule preset: ${presetId}`,
-        ...(skipped.size
-            ? [`# Skipped nodes: ${[...skipped.entries()].map(([reason, count]) => `${reason} ${count}`).join(', ')}`]
-            : []),
+        ...reportHeaderLines(report),
         ...(convertedRules.dropped
             ? [`# Dropped rules: ${convertedRules.dropped}`]
             : []),
@@ -669,9 +765,9 @@ function convertToShadowrocket(nodes, options) {
         '[Proxy]',
         ...proxies.map(proxy => proxy.line)
     ]
-    // Presets whose rules only need builtins (basic, standard …) come out
-    // with no policy group at all; Shadowrocket accepts configs without a
-    // [Proxy Group] section, so the empty header is left out.
+    // Presets whose rules only need builtins come out with no policy group at
+    // all; Shadowrocket accepts configs without a [Proxy Group] section, so
+    // the empty header is left out.
     if (groupLines.length) sections.push('', '[Proxy Group]', ...groupLines)
     sections.push(
         '',
@@ -833,8 +929,8 @@ function shadowrocketSkipReason(node) {
 // - a select group trimmed to a single builtin candidate is a shell with
 //   nothing to switch, so convertToShadowrocket drops it and rewrites its
 //   rules to that builtin (see policyAlias): the personal preset keeps only
-//   its four DIRECT,PROXY switches, and presets whose rules are all builtin
-//   (basic, standard) emit no [Proxy Group] section at all.
+//   its four DIRECT,PROXY switches, and a preset whose rules are all builtin
+//   emits no [Proxy Group] section at all.
 function shadowrocketTerminalGroup(rules) {
     for (const rule of rules) {
         const match = /^(?:MATCH|FINAL)\s*,\s*([^,]+)/i.exec(String(rule || '').trim())
@@ -1041,8 +1137,34 @@ function shadowrocketRule(rule, ruleProviders, policyFor) {
     return null
 }
 
-function convertToQuantumultX(nodes, options) {
-    return nodes.map(node => {
+function convertToQuantumultX(nodes, options, report) {
+    const lines = []
+    for (const node of nodes) {
+        const unsupported = unsupportedReason(node, 'quantumultx', targetNameOf('quantumultx'))
+        if (unsupported) {
+            skipNode(report, unsupported)
+            continue
+        }
+        const line = quantumultXLine(node, options)
+        if (!line) {
+            skipNode(report, `${String(node.type || 'unknown').toUpperCase()} not supported by Quantumult X`)
+            continue
+        }
+        lines.push(line)
+    }
+    if (!lines.length) return ''
+    return [
+        '# Generated by LaoWang Sub Converter',
+        `# Nodes: ${lines.length}`,
+        '# Target: quantumultx',
+        ...reportHeaderLines(report),
+        '',
+        ...lines
+    ].join('\n')
+}
+
+function quantumultXLine(node, options) {
+    {
         const name = inlineName(node.name)
         const server = formatHost(node.server)
         switch (node.type) {
@@ -1102,11 +1224,37 @@ function convertToQuantumultX(nodes, options) {
             default:
                 return ''
         }
-    }).filter(Boolean).join('\n')
+    }
 }
 
-function convertToLoon(nodes, options) {
-    return nodes.map(node => {
+function convertToLoon(nodes, options, report) {
+    const lines = []
+    for (const node of nodes) {
+        const unsupported = unsupportedReason(node, 'loon', targetNameOf('loon'))
+        if (unsupported) {
+            skipNode(report, unsupported)
+            continue
+        }
+        const line = loonLine(node, options)
+        if (!line) {
+            skipNode(report, `${String(node.type || 'unknown').toUpperCase()} not supported by Loon`)
+            continue
+        }
+        lines.push(line)
+    }
+    if (!lines.length) return ''
+    return [
+        '# Generated by LaoWang Sub Converter',
+        `# Nodes: ${lines.length}`,
+        '# Target: loon',
+        ...reportHeaderLines(report),
+        '',
+        ...lines
+    ].join('\n')
+}
+
+function loonLine(node, options) {
+    {
         const name = inlineName(node.name)
         const server = formatHost(node.server)
         switch (node.type) {
@@ -1180,11 +1328,20 @@ function convertToLoon(nodes, options) {
             default:
                 return ''
         }
-    }).filter(Boolean).join('\n')
+    }
 }
 
-function convertToBase64(nodes) {
-    const links = nodes.map(toShareLink).filter(Boolean)
+function convertToBase64(nodes, report) {
+    const links = []
+    for (const node of nodes) {
+        const link = toShareLink(node)
+        if (!link) {
+            skipNode(report, `invalid ${String(node.type || 'unknown').toUpperCase()} node`)
+            continue
+        }
+        links.push(link)
+    }
+    if (!links.length) return ''
     return base64.encode(links.join('\n'))
 }
 
@@ -1297,26 +1454,73 @@ function toShareLink(node) {
     }
 }
 
-function convertToSingBox(nodes, options) {
-    const outbounds = nodes.map(node => toSingBoxOutbound(node, options)).filter(Boolean)
-    if (!outbounds.length) return ''
-    return JSON.stringify({
+function convertToSingBox(nodes, options, report) {
+    const resolved = resolveRulePreset(options.rulePreset)
+    const presetId = resolved.id
+    if (resolved.fallback) {
+        addNote(report, `unknown rule preset "${resolved.requested}", using "${presetId}"`)
+    }
+    const keptNodes = presetId ? filterPresetNodes(nodes, presetId) : nodes
+    const nodeOutbounds = []
+    for (const node of keptNodes) {
+        const outbound = toSingBoxOutbound(node, options, report)
+        if (!outbound) continue
+        nodeOutbounds.push(outbound)
+    }
+    if (!nodeOutbounds.length) return ''
+    const nodeTags = nodeOutbounds.map(outbound => outbound.tag)
+    const proxySelector = {
+        tag: 'proxy',
+        type: 'selector',
+        outbounds: nodeTags,
+        default: nodeTags[0]
+    }
+    const config = {
         log: { level: 'info' },
         outbounds: [
-            {
-                tag: 'proxy',
-                type: 'selector',
-                outbounds: outbounds.map(outbound => outbound.tag),
-                default: outbounds[0].tag
-            },
-            ...outbounds,
+            proxySelector,
+            ...nodeOutbounds,
             { tag: 'direct', type: 'direct' }
         ],
         route: { final: 'proxy' }
-    }, null, 2)
+    }
+    if (!presetId) return JSON.stringify(config, null, 2)
+
+    // With a rule preset the sing-box config also carries the routing rules:
+    // every policy group becomes a selector / urltest outbound and every
+    // rule-set becomes a remote binary rule-set (route.rule_set).
+    const applied = applyRulePreset(nodeTags, presetId)
+    const plan = buildSingBoxRulePlan({
+        groups: applied.proxyGroups,
+        rules: applied.rules,
+        ruleProviders: applied.ruleProviders,
+        nodeTags,
+        options: { downloadDetour: 'proxy', directTag: 'direct', blockTag: 'block' }
+    })
+    for (const item of plan.degraded) degradeNode(report, `rule template: ${item.reason}`, item.count)
+    for (const item of plan.skipped) skipNode(report, `rule template: ${item.reason}`, item.count)
+
+    config.outbounds = [
+        proxySelector,
+        ...nodeOutbounds,
+        ...plan.outbounds,
+        { tag: 'direct', type: 'direct' },
+        { tag: 'block', type: 'block' }
+    ]
+    config.route = {
+        rules: plan.rules,
+        rule_set: plan.ruleSets,
+        final: plan.final || 'proxy'
+    }
+    return JSON.stringify(config, null, 2)
 }
 
-function toSingBoxOutbound(node, options) {
+function toSingBoxOutbound(node, options, report) {
+    const unsupported = unsupportedReason(node, 'singbox', 'sing-box')
+    if (unsupported) {
+        skipNode(report, unsupported)
+        return null
+    }
     const base = { tag: node.name, server: node.server, server_port: node.port }
     switch (node.type) {
         case 'ss':
@@ -1378,6 +1582,11 @@ function toSingBoxOutbound(node, options) {
                 obfs: node.obfs ? { type: node.obfs, password: node.obfsPassword || '' } : undefined
             }
         case 'tuic':
+            // sing-box speaks TUIC v5 only (uuid + password).
+            if (!node.uuid || !node.password) {
+                skipNode(report, 'TUIC v4 not supported by sing-box')
+                return null
+            }
             return {
                 ...base,
                 type: 'tuic',
@@ -1387,6 +1596,30 @@ function toSingBoxOutbound(node, options) {
                 udp_relay_mode: node.udpRelayMode || 'native',
                 tls: tlsConfig(node.sni || node.server, node.insecure || options.skipCert, node.alpn || ['h3'])
             }
+        case 'snell': {
+            // https://sing-box.sagernet.org/configuration/outbound/snell/
+            // accepts the Snell version 4 and 6 only; version 4 carries the
+            // HTTP obfuscation (obfs_mode / obfs_host), version 6 replaces it
+            // with traffic shaping (mode), which a share link cannot express.
+            const version = Number(node.version)
+            if (!version || (version !== 4 && version !== 6)) {
+                skipNode(report, `Snell version ${node.version || 'unknown'} not supported by sing-box (needs 4 or 6)`)
+                return null
+            }
+            const obfs = String(node.obfs || '').toLowerCase()
+            if (obfs && !['none', 'http'].includes(obfs)) {
+                skipNode(report, `Snell obfs ${node.obfs} not supported by sing-box`)
+                return null
+            }
+            return dropUndefined({
+                ...base,
+                type: 'snell',
+                version,
+                psk: node.psk,
+                ...(version === 4 && obfs ? { obfs_mode: obfs } : {}),
+                ...(version === 4 && node.obfsHost ? { obfs_host: node.obfsHost } : {})
+            })
+        }
         case 'anytls':
             return {
                 ...base,
@@ -1457,14 +1690,17 @@ function authPrefix(node) {
     return `${user}${password}@`
 }
 
-function prepareNodes(nodes, target) {
+function prepareNodes(nodes, target, report) {
     const allowedTypes = supportedNodeTypesForTarget(target)
+    const targetName = targetNameOf(target)
     const usedNames = new Set(['direct', 'reject', 'proxy'])
 
     return (Array.isArray(nodes) ? nodes : [])
-        .filter(node => allowedTypes.has(node.type))
-        .filter(node => !(SING_BOX_TARGETS.has(target) && node.type === 'tuic' && !node.password))
-        .filter(node => !(target === 'surge' && node.type === 'tuic' && !node.token))
+        .filter(node => {
+            if (allowedTypes.has(node.type)) return true
+            skipNode(report, `${String(node.type || 'unknown').toUpperCase()} not supported by ${targetName}`)
+            return false
+        })
         .map((node, index) => {
             const baseName = String(node.name || `${String(node.type || 'proxy').toUpperCase()} Node ${index + 1}`)
                 .replace(/[\u0000-\u001f\u007f]/g, ' ')

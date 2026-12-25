@@ -1,6 +1,7 @@
 import express from 'express'
 import { parseSubscription } from '../utils/parsers.js'
-import { convertToTarget } from '../utils/converters.js'
+import { convertToTargetDetailed } from '../utils/converters.js'
+import { reportHeaderValue, reportSummary } from '../utils/report.js'
 import { applyNodeOptions, boolOption, dedupeNodes } from '../utils/nodes.js'
 import { contentTypeForTarget, extensionForTarget, isSupportedTarget, normalizeTarget, supportedTargets } from '../utils/targets.js'
 import { fetchSubscriptionContent } from '../utils/subscription.js'
@@ -83,7 +84,7 @@ router.post('/', async (req, res) => {
             return res.status(422).json({ error: 'No supported nodes found in subscriptions' })
         }
 
-        const output = convertToTarget(allNodes, target, {
+        const { content: output, report } = convertToTargetDetailed(allNodes, target, {
             udp: boolOption(udp, true),
             skipCert: boolOption(skipCert, false),
             rulePreset
@@ -95,6 +96,8 @@ router.post('/', async (req, res) => {
         const outputOptions = { rulePreset: typeof rulePreset === 'string' ? rulePreset.trim() : '' }
         res.setHeader('Content-Type', contentTypeForTarget(target, outputOptions))
         res.setHeader('Content-Disposition', `attachment; filename="merged-${target}.${extensionForTarget(target, outputOptions)}"`)
+        const reportValue = reportHeaderValue(report)
+        if (reportValue) res.setHeader('X-Laowang-Report', reportValue)
 
         // 如果请求 JSON 格式的响应
         if (req.query.format === 'json') {
@@ -108,6 +111,7 @@ router.post('/', async (req, res) => {
                     deduped: boolOption(dedupe, true)
                 },
                 subscriptions: fetchSummary,
+                report: reportSummary(report),
                 output
             })
         }

@@ -1,47 +1,40 @@
-const ALL_TYPES = [
-    'ss',
-    'ssr',
-    'vmess',
-    'vless',
-    'trojan',
-    'hysteria',
-    'hysteria2',
-    'tuic',
-    'snell',
-    'http',
-    'socks5',
-    'anytls'
-]
+import {
+    FAMILY_NODE_TYPES,
+    familyProfile,
+    familyRuleTemplates
+} from './protocols.js'
 
-const MIHOMO_TYPES = [...ALL_TYPES]
-const SING_BOX_TYPES = ALL_TYPES.filter(type => !['ssr', 'snell'].includes(type))
-const SURGE_TYPES = ['ss', 'vmess', 'trojan', 'hysteria2', 'tuic', 'snell', 'http', 'socks5', 'anytls']
-const SURFBOARD_TYPES = ['ss', 'vmess', 'trojan', 'hysteria2', 'snell', 'http', 'socks5', 'anytls']
-const QUANTUMULT_X_TYPES = ['ss', 'vmess', 'vless', 'trojan', 'http', 'socks5', 'anytls']
-const LOON_TYPES = ['ss', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria2', 'http', 'socks5', 'anytls']
+// Node types a client can import from a share link. The share-link clients
+// (v2rayN / v2rayNG / v2rayU) all read the same link formats, but each one
+// only accepts a subset of the protocols.
+const SHARE_LINK_NODE_TYPES = {
+    v2rayn: ['ss', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'http', 'socks5', 'anytls'],
+    v2rayng: ['ss', 'vmess', 'vless', 'trojan', 'http', 'socks5'],
+    v2rayu: ['ss', 'vmess']
+}
 
 export const TARGET_DEFINITIONS = [
-    target('clashmeta', 'Clash Meta', 'Meta YAML / 推荐', 'yaml', MIHOMO_TYPES),
-    target('mihomo', 'Mihomo', 'Meta 内核 YAML', 'yaml', MIHOMO_TYPES),
-    target('stash', 'Stash', 'iOS / macOS YAML', 'yaml', MIHOMO_TYPES),
-    target('clash', 'Clash', '经典 YAML', 'yaml', ['ss', 'ssr', 'vmess', 'trojan', 'http', 'socks5']),
-    target('clashverge', 'Clash Verge', '桌面客户端', 'yaml', MIHOMO_TYPES),
-    target('clashnyanpasu', 'Clash Nyanpasu', '桌面客户端', 'yaml', MIHOMO_TYPES),
-    target('flclash', 'FlClash', 'Flutter 客户端', 'yaml', MIHOMO_TYPES),
-    target('singbox', 'sing-box', '通用 JSON 配置', 'json', SING_BOX_TYPES),
-    target('hiddify', 'Hiddify', 'sing-box JSON', 'json', SING_BOX_TYPES),
-    target('nekobox', 'NekoBox', 'Android JSON', 'json', SING_BOX_TYPES),
-    target('sfa', 'SFA', 'Android sing-box', 'json', SING_BOX_TYPES),
-    target('sfi', 'SFI', 'iOS sing-box', 'json', SING_BOX_TYPES),
-    target('sfm', 'SFM', 'macOS sing-box', 'json', SING_BOX_TYPES),
-    target('surge', 'Surge', 'iOS / macOS CONF', 'conf', SURGE_TYPES),
-    target('surfboard', 'Surfboard', 'Android CONF', 'conf', SURFBOARD_TYPES),
-    target('quantumultx', 'Quantumult X', 'iOS 配置片段', 'text', QUANTUMULT_X_TYPES),
-    target('loon', 'Loon', 'iOS CONF', 'conf', LOON_TYPES),
-    target('shadowrocket', 'Shadowrocket', 'Base64 链接 / CONF 模板', 'base64', ALL_TYPES.filter(type => type !== 'hysteria'), { rulePresets: true }),
-    target('v2rayn', 'V2RayN', 'Windows 分享链接', 'base64', ['ss', 'vmess', 'vless', 'trojan', 'hysteria2', 'tuic', 'http', 'socks5', 'anytls']),
-    target('v2rayng', 'V2RayNG', 'Android 分享链接', 'base64', ['ss', 'vmess', 'vless', 'trojan', 'http', 'socks5']),
-    target('v2rayu', 'V2RayU', 'macOS 分享链接', 'base64', ['ss', 'vmess'])
+    target('clashmeta', 'Clash Meta', 'Meta YAML / 推荐', 'yaml', 'mihomo'),
+    target('mihomo', 'Mihomo', 'Meta 内核 YAML', 'yaml', 'mihomo'),
+    target('stash', 'Stash', 'iOS / macOS YAML', 'yaml', 'mihomo'),
+    target('clash', 'Clash', '经典 YAML', 'yaml', 'clash'),
+    target('clashverge', 'Clash Verge', '桌面客户端', 'yaml', 'mihomo'),
+    target('clashnyanpasu', 'Clash Nyanpasu', '桌面客户端', 'yaml', 'mihomo'),
+    target('flclash', 'FlClash', 'Flutter 客户端', 'yaml', 'mihomo'),
+    target('singbox', 'sing-box', '通用 JSON 配置', 'json', 'singbox'),
+    target('hiddify', 'Hiddify', 'sing-box JSON', 'json', 'singbox'),
+    target('nekobox', 'NekoBox', 'Android JSON', 'json', 'singbox'),
+    target('sfa', 'SFA', 'Android sing-box', 'json', 'singbox'),
+    target('sfi', 'SFI', 'iOS sing-box', 'json', 'singbox'),
+    target('sfm', 'SFM', 'macOS sing-box', 'json', 'singbox'),
+    target('surge', 'Surge', 'iOS / macOS CONF', 'conf', 'surge'),
+    target('surfboard', 'Surfboard', 'Android CONF', 'conf', 'surfboard'),
+    target('quantumultx', 'Quantumult X', 'iOS 配置片段', 'text', 'quantumultx'),
+    target('loon', 'Loon', 'iOS CONF', 'conf', 'loon'),
+    target('shadowrocket', 'Shadowrocket', 'Base64 链接 / CONF 模板', 'base64', 'shadowrocket'),
+    target('v2rayn', 'V2RayN', 'Windows 分享链接', 'base64', 'share', SHARE_LINK_NODE_TYPES.v2rayn),
+    target('v2rayng', 'V2RayNG', 'Android 分享链接', 'base64', 'share', SHARE_LINK_NODE_TYPES.v2rayng),
+    target('v2rayu', 'V2rayU', 'macOS 分享链接', 'base64', 'share', SHARE_LINK_NODE_TYPES.v2rayu)
 ]
 
 export const TARGET_ALIASES = {
@@ -60,23 +53,30 @@ export function getTargetDefinition(value) {
     return TARGET_DEFINITIONS.find(item => item.id === id) || null
 }
 
-// Targets that can use the shared rule-preset library: every YAML target plus
-// targets that opt in through `rulePresets` (currently Shadowrocket, which
-// switches from Base64 share links to a CONF profile when a preset is given).
+// Targets that can use the shared rule-preset library. A target qualifies when
+// its client family understands rule templates at all:
+//   * 'full'   - mihomo / Stash / sing-box / Shadowrocket can consume remote
+//                rule providers (RULE-SET);
+//   * 'inline' - classic Clash only understands inline rules, so a
+//                provider-based preset is degraded instead of dropped;
+//   * 'none'   - the client has no rule-template support.
 export function supportsRulePreset(value) {
     const definition = getTargetDefinition(value)
     if (!definition) return false
-    return definition.format === 'yaml' || definition.rulePresets === true
+    return definition.ruleTemplates !== 'none'
 }
 
 // Effective output format for a target given the conversion options. Only
-// targets with `rulePresets` change format: Shadowrocket emits a CONF profile
-// when `rulePreset` is set and Base64 share links otherwise.
+// targets whose default output is Base64 share links change format when a
+// rule preset is given: Shadowrocket emits a CONF profile instead of the
+// share links. The YAML / JSON targets keep their format.
 export function outputInfoForTarget(value, options = {}) {
     const definition = getTargetDefinition(value)
     if (!definition) return { format: '', ...formatInfo('') }
     const rulePreset = typeof options.rulePreset === 'string' ? options.rulePreset.trim() : ''
-    const format = definition.rulePresets === true && rulePreset ? 'conf' : definition.format
+    const format = definition.format === 'base64' && definition.rulePresets && rulePreset
+        ? 'conf'
+        : definition.format
     return { format, ...formatInfo(format) }
 }
 
@@ -91,14 +91,19 @@ function formatInfo(format) {
     return { extension: 'txt', contentType: 'text/plain; charset=utf-8' }
 }
 
-function target(id, name, platform, format, nodeTypes, options = {}) {
+function target(id, name, platform, format, family, nodeTypes) {
+    const profile = familyProfile(family)
+    const ruleTemplates = familyRuleTemplates(family)
     return Object.freeze({
         id,
         name,
         platform,
         format,
         ...formatInfo(format),
-        rulePresets: options.rulePresets === true,
-        nodeTypes: Object.freeze([...nodeTypes])
+        family,
+        familyLabel: profile ? profile.label : family,
+        ruleTemplates,
+        rulePresets: ruleTemplates !== 'none',
+        nodeTypes: Object.freeze([...(nodeTypes || FAMILY_NODE_TYPES[family] || [])])
     })
 }

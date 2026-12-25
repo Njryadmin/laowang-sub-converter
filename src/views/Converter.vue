@@ -101,7 +101,7 @@ const advancedOptions = reactive({
   filter: '',
   exclude: '',
   rename: '',
-  rulePreset: 'standard'
+  rulePreset: 'personal'
 })
 
 const canConvert = computed(() => subscriptionUrl.value.trim() && selectedClient.value)
@@ -178,7 +178,7 @@ const resetForm = () => {
     filter: '',
     exclude: '',
     rename: '',
-    rulePreset: 'standard'
+    rulePreset: 'personal'
   })
 }
 </script>

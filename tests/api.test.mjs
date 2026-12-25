@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import yaml from 'js-yaml'
-import { applyRulePreset, filterPresetNodes } from '../server/utils/rules.js'
+import { applyRulePreset, filterPresetNodes, getRulePresets } from '../server/utils/rules.js'
 
 const b64 = value => Buffer.from(value).toString('base64')
 
@@ -70,31 +70,16 @@ async function waitForBackend(port, timeoutMs = 15000) {
 }
 
 async function main() {
-    const streamingGroups = applyRulePreset(['node-1'], 'streaming').proxyGroups.map(group => group.name)
-    for (const expected of ['🎬 Netflix', '🏰 Disney+', '📺 YouTube', '🎵 Spotify']) {
-        assert.ok(streamingGroups.includes(expected), `streaming preset should expose emoji group ${expected}`)
-    }
-
-    // Built-in presets follow the personal structure: a Select-style all-node group,
-    // no removed Auto group, and uniform url-test health checks.
-    for (const presetId of ['basic', 'standard', 'developer', 'gaming', 'streaming']) {
-        const builtInGroups = applyRulePreset(['node-1', 'node-2'], presetId).proxyGroups
+    // The rule-preset library keeps exactly one built-in preset: `personal`.
+    // The five inline presets (basic / standard / developer / gaming /
+    // streaming) were removed.
+    const builtInPresets = getRulePresets()
+    assert.ok(builtInPresets.some(preset => preset.id === 'personal'), 'the personal preset must be listed')
+    for (const removed of ['basic', 'standard', 'developer', 'gaming', 'streaming']) {
         assert.ok(
-            !builtInGroups.some(group => group.name.includes('自动选择')),
-            `${presetId} should not define an Auto group`
+            !builtInPresets.some(preset => preset.id === removed),
+            `the ${removed} preset must no longer be built in`
         )
-        assert.deepEqual(
-            builtInGroups[0].proxies,
-            ['node-1', 'node-2'],
-            `${presetId} should start with a Select group listing every node`
-        )
-        for (const group of builtInGroups) {
-            if (group.type === 'url-test') {
-                assert.equal(group.url, 'http://www.gstatic.com/generate_204', `${presetId} ${group.name} health-check url`)
-                assert.equal(group.interval, 300, `${presetId} ${group.name} health-check interval`)
-                assert.equal(group.tolerance, 150, `${presetId} ${group.name} health-check tolerance`)
-            }
-        }
     }
 
     // personal preset: nodeFilter drops airport info pseudo-nodes, filter groups
@@ -217,7 +202,7 @@ async function main() {
         const sub2 = `http://127.0.0.1:${subPort}/sub2`
         const health = `http://127.0.0.1:${subPort}/health`
 
-        const clash = await request(appPort, 'GET', `/api/convert?target=clashmeta&url=${encodeURIComponent(sub1)}&rulePreset=standard`)
+        const clash = await request(appPort, 'GET', `/api/convert?target=clashmeta&url=${encodeURIComponent(sub1)}&rulePreset=personal`)
         assert.equal(clash.status, 200, clash.body)
         assert.match(clash.body, /proxies:/)
         assert.match(clash.body, /Mock-SS/)
@@ -240,31 +225,35 @@ async function main() {
         assert.equal(clashDns['enhanced-mode'], 'fake-ip')
         assert.equal(clashDns['fake-ip-range'], '198.18.0.1/16')
         assert.deepEqual(clashDns['fake-ip-filter'], [
-            '*.lan',
-            '*.local',
-            '*.arpa',
-            'time.*.com',
-            'ntp.*.com',
-            '+.market.xiaomi.com',
-            'localhost.ptlogin2.qq.com',
-            '*.msftncsi.com',
-            'www.msftconnecttest.com'
+            'rule-set:fakeip-filter',
+            'rule-set:trackers',
+            '+.lan',
+            '+.local',
+            '+.in-addr.arpa'
         ])
         assert.deepEqual(clashDns['default-nameserver'], ['223.5.5.5', '119.29.29.29'])
         assert.deepEqual(clashDns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29'])
         const domesticDns = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
         assert.deepEqual(clashDns['direct-nameserver'], domesticDns)
         assert.equal(clashDns['direct-nameserver-follow-policy'], true)
-        // The standard preset sends China domains to its 全球直连 group, so the
-        // policy layer mirrors those rules instead of a hardcoded domain list.
+        // The personal preset routes its China / ad / adult rule-sets through
+        // DIRECT or REJECT, so the policy layer mirrors exactly those.
+        const directRuleSets = [
+            'private', 'private-cdn',
+            'ads', 'ads-cdn',
+            'adult', 'adult-cdn',
+            'networktest', 'networktest-cdn',
+            'cn', 'cn-cdn',
+            'cnip', 'cnip-cdn'
+        ]
         assert.deepEqual(
             Object.keys(clashDns['nameserver-policy']),
-            ['+.lan', '+.local', '+.in-addr.arpa', '+.cn', '+.baidu.com', '+.bilibili.com', '+.qq.com', '+.taobao.com']
+            ['+.lan', '+.local', '+.in-addr.arpa', ...directRuleSets.map(name => `rule-set:${name}`)]
         )
         for (const [domain, servers] of Object.entries(clashDns['nameserver-policy'])) {
             assert.deepEqual(servers, domesticDns, `${domain} should resolve through domestic DNS`)
         }
-        assert.equal(clashDns['nameserver-policy']['+.openai.com'], undefined, 'proxied domains must not use domestic DNS')
+        assert.equal(clashDns['nameserver-policy']['rule-set:ai'], undefined, 'proxied rule-sets must not use domestic DNS')
         assert.deepEqual(clashDns.nameserver, ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES'])
         assert.deepEqual(clashDns.fallback, [])
         assert.deepEqual(clashDns['fallback-filter'], { geoip: false })
@@ -285,7 +274,13 @@ async function main() {
         const presets = await request(appPort, 'GET', '/api/rules/presets')
         assert.equal(presets.status, 200, presets.body)
         const presetList = JSON.parse(presets.body)
-        assert.ok(presetList.some(preset => preset.id === 'standard'))
+        assert.ok(presetList.some(preset => preset.id === 'personal'))
+        for (const removed of ['basic', 'standard', 'developer', 'gaming', 'streaming']) {
+            assert.ok(
+                !presetList.some(preset => preset.id === removed),
+                `the ${removed} preset must no longer be served`
+            )
+        }
         const personalPreset = presetList.find(preset => preset.id === 'personal')
         assert.ok(personalPreset, 'bundled personal preset should be listed')
         assert.equal(personalPreset.hasRuleProviders, true)
@@ -401,17 +396,9 @@ async function main() {
             '+.in-addr.arpa'
         ])
         const personalPolicy = personalConfig.dns['nameserver-policy']
-        const directRulesets = [
-            'private', 'private-cdn',
-            'ads', 'ads-cdn',
-            'adult', 'adult-cdn',
-            'networktest', 'networktest-cdn',
-            'cn', 'cn-cdn',
-            'cnip', 'cnip-cdn'
-        ]
         assert.deepEqual(
             Object.keys(personalPolicy),
-            ['+.lan', '+.local', '+.in-addr.arpa', ...directRulesets.map(name => `rule-set:${name}`)],
+            ['+.lan', '+.local', '+.in-addr.arpa', ...directRuleSets.map(name => `rule-set:${name}`)],
             'nameserver-policy keys should mirror the personal preset DIRECT/REJECT rule-sets'
         )
         for (const [key, servers] of Object.entries(personalPolicy)) {
@@ -504,14 +491,14 @@ async function main() {
         const shadowrocketPreset = await request(
             appPort,
             'GET',
-            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=standard`
+            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=personal`
         )
         assert.equal(shadowrocketPreset.status, 200, shadowrocketPreset.body)
         assert.match(shadowrocketPreset.headers['content-type'], /text\/plain/)
         assert.match(shadowrocketPreset.headers['content-disposition'], /filename="config\.conf"/)
         assert.match(shadowrocketPreset.body, /^\[General\]$/m)
         assert.match(shadowrocketPreset.body, /^\[Proxy\]$/m)
-        assert.doesNotMatch(shadowrocketPreset.body, /^\[Proxy Group\]$/m, 'standard routes only through builtins, so the empty [Proxy Group] section is omitted')
+        assert.match(shadowrocketPreset.body, /^\[Proxy Group\]$/m, 'the personal preset keeps the groups that can still switch')
         assert.match(shadowrocketPreset.body, /^\[Rule\]$/m)
         assert.match(shadowrocketPreset.body, /^dns-server = https:\/\/doh\.pub\/dns-query,https:\/\/dns\.alidns\.com\/dns-query,223\.5\.5\.5,119\.29\.29\.29$/m)
         assert.match(shadowrocketPreset.body, /^fallback-dns-server = https:\/\/1\.1\.1\.1\/dns-query#proxy$/m)
@@ -524,26 +511,26 @@ async function main() {
         assert.doesNotMatch(shadowrocketPreset.body, /^(?:direct|proxy)-dns-server =/m)
         assert.match(shadowrocketPreset.body, new RegExp(`^Mock-SS = ss,127\\.0\\.0\\.1,${onlineA.port},password=password,method=aes-256-gcm$`, 'm'))
         assert.match(shadowrocketPreset.body, /^Mock-AnyTLS = anytls,127\.0\.0\.1,/m)
-        // Every standard rule routes through a builtin, so each select group
-        // would hold a single candidate: the groups are dropped and the rules
-        // carry PROXY / DIRECT / REJECT directly.
-        for (const groupName of ['📲 电报消息', '🎯 全球直连', '🛑 广告拦截', '🐟 漏网之鱼', '🚀 节点选择']) {
-            assert.doesNotMatch(
-                shadowrocketPreset.body,
-                new RegExp(`^${groupName} = `, 'm'),
-                `${groupName} collapses into its single builtin policy and is not emitted`
-            )
-        }
-        assert.doesNotMatch(shadowrocketPreset.body, /= select,/, 'no select group survives in the standard preset')
-        assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,PROXY$/m)
-        assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m)
-        assert.match(shadowrocketPreset.body, /^DOMAIN-KEYWORD,adservice,REJECT$/m)
         assert.match(shadowrocketPreset.body, /^FINAL,PROXY$/m)
         assert.doesNotMatch(shadowrocketPreset.body, /MATCH,/, 'Shadowrocket rules use FINAL instead of MATCH')
         assert.doesNotMatch(shadowrocketPreset.body, /\bundefined\b/)
         assert.match(shadowrocketPreset.body, /^\[URL Rewrite\]$/m)
         assert.match(shadowrocketPreset.body, /^\^https\?:\/\/\(www\.\)\?g\.cn https:\/\/www\.google\.com 302$/m)
         assert.match(shadowrocketPreset.body, /^\^https\?:\/\/\(www\.\)\?google\.cn https:\/\/www\.google\.com 302$/m)
+
+        // A removed preset id (a bookmarked link) falls back to the personal
+        // preset and says so instead of silently answering with other rules.
+        const shadowrocketRemovedPreset = await request(
+            appPort,
+            'GET',
+            `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0&rulePreset=standard`
+        )
+        assert.equal(shadowrocketRemovedPreset.status, 200, shadowrocketRemovedPreset.body)
+        assert.match(
+            shadowrocketRemovedPreset.body,
+            /^# unknown rule preset "standard", using "personal"$/m,
+            'an unknown preset must be reported'
+        )
 
         const shadowrocketDefault = await request(appPort, 'GET', `/api/convert?target=shadowrocket&url=${encodeURIComponent(sub1)}&emoji=0`)
         assert.equal(shadowrocketDefault.status, 200, shadowrocketDefault.body)
@@ -645,6 +632,26 @@ async function main() {
             assert.ok(converted.body.trim(), `${target.id} should return output`)
         }
 
+        // Base64 share links and sing-box JSON cannot carry `#` comments, so
+        // the report travels in a response header instead.
+        const v2rayuConvert = await request(appPort, 'GET', `/api/convert?target=v2rayu&url=${encodeURIComponent(sub1)}&emoji=0`)
+        assert.equal(v2rayuConvert.status, 200, v2rayuConvert.body)
+        assert.ok(v2rayuConvert.headers['x-laowang-report'], 'a base64 target must report through the X-Laowang-Report header')
+        const v2rayuReport = JSON.parse(decodeURIComponent(v2rayuConvert.headers['x-laowang-report']))
+        assert.ok(
+            Object.keys(v2rayuReport.skipped).some(reason => reason.includes('ANYTLS')),
+            'the report must list the protocols v2rayu cannot import'
+        )
+        const singBoxConvert = await request(appPort, 'GET', `/api/convert?target=singbox&url=${encodeURIComponent(sub1)}&emoji=0`)
+        assert.equal(singBoxConvert.status, 200, singBoxConvert.body)
+        assert.ok(singBoxConvert.headers['x-laowang-report'], 'a sing-box target must report through the X-Laowang-Report header')
+        const singBoxConfig = JSON.parse(singBoxConvert.body)
+        assert.equal(singBoxConfig.route.rule_set.length, 16, 'the personal preset becomes 16 sing-box rule-sets')
+        assert.ok(
+            singBoxConfig.route.rules.every(rule => typeof rule.outbound === 'string'),
+            'every sing-box rule carries an outbound'
+        )
+
         const encodedSource = `http://127.0.0.1:${subPort}/encoded?token=a%26b`
         const encodedConversion = await request(
             appPort,
@@ -667,13 +674,27 @@ async function main() {
         assert.equal(merge.status, 200, merge.body)
         const mergeJson = JSON.parse(merge.body)
         assert.ok(mergeJson.outbounds.some(outbound => outbound.type === 'anytls'))
+        assert.ok(Array.isArray(mergeJson.route.rule_set), 'the sing-box merge carries the personal rule-sets')
+        const mergeJsonReport = await request(appPort, 'POST', '/api/merge?format=json', {
+            urls: [sub1],
+            target: 'v2rayu',
+            dedupe: true,
+            emoji: false
+        })
+        assert.equal(mergeJsonReport.status, 200, mergeJsonReport.body)
+        const mergeSummary = JSON.parse(mergeJsonReport.body)
+        assert.ok(mergeSummary.report, 'the merge response carries the conversion report')
+        assert.ok(
+            Object.keys(mergeSummary.report.skipped).some(reason => reason.includes('ANYTLS')),
+            'the merge report lists the protocols v2rayu cannot import'
+        )
 
         const shadowrocketMerge = await request(appPort, 'POST', '/api/merge', {
             urls: [sub1],
             target: 'shadowrocket',
             dedupe: true,
             emoji: false,
-            rulePreset: 'standard'
+            rulePreset: 'personal'
         })
         assert.equal(shadowrocketMerge.status, 200, shadowrocketMerge.body)
         assert.match(shadowrocketMerge.headers['content-disposition'], /filename="merged-shadowrocket\.conf"/)
