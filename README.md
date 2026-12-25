@@ -302,18 +302,24 @@ node scripts/build-personal-preset.mjs ../personal-rules
 
 ### Shadowrocket CONF 输出
 
-`shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行）、`[Rule]`（规则行）、`[URL Rewrite]`。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
+`shadowrocket` 目标默认输出 Base64 分享链接；只要带上 `rulePreset`（页面选择任一模板即可），就改为输出 Surge 兼容的 `.conf`：`[General]`、`[Proxy]`（节点行）、`[Proxy Group]`（策略组行，没有任何可切换组时整段省略）、`[Rule]`（规则行）、`[URL Rewrite]`。写法依据公开的 Shadowrocket 配置样本与字段说明生成：
 
 - `[General]` 固定写入 `bypass-system = true`、`skip-proxy = …`、`tun-excluded-routes = …`（14 个私有与保留网段不进 TUN，只处理 TCP）与 DNS 策略：`dns-server = https://doh.pub/dns-query,https://dns.alidns.com/dns-query,223.5.5.5,119.29.29.29`（国内 DoH 优先、纯 IP DNS 兜底）、`fallback-dns-server = https://1.1.1.1/dns-query#proxy`（上面全部无应答时经 Cloudflare DoH 走代理兜底）、`dns-direct-system = false`（直连域名解析失败不静默退回系统 DNS）、`dns-direct-fallback-proxy = true`（直连域名解析失败时改走代理重试）、`ipv6 = false`、`prefer-ipv6 = false`、`private-ip-answer = true`（解析到 `192.168.*` 等私有地址视为正常应答，不当作 DNS 劫持强行走代理）。不再输出参考文档里查不到的 `direct-dns-server` / `proxy-dns-server`。
-- 策略组精简（Shadowrocket 专用）：Shadowrocket 会把每个策略组平铺在手机上，`personal` 的 20 来个组原本共享同一批候选，看不出该选哪个。转换时**组名与规则引用完全不变**，只把每个 `select` 组的成员裁到 1～2 项：
-  - `MATCH` / `FINAL` 指向的终端策略组固定 `select,PROXY`（`personal` 的 `🚀 Proxies`、`standard` 的 `🐟 漏网之鱼`、`basic` 的 `🚀 节点选择`）；
-  - 原默认走代理的组（`🤖 AI`、`📲 Telegram`、`🎥 Streaming`、`💬 Social`、`💳 Payment`、`🔍 Google`、`🛰️ Proxy` 等，或首项指向节点/组）输出 `select,PROXY`——Shadowrocket 内置的 `PROXY` 跟随首页当前手动选择的节点，用户只需在首页选节点；
-  - 原首项是 `DIRECT` 的组（`🪟 Microsoft`、`🍎 Apple`、`🎮 Game`、`🔌 NonstandardPort`）输出 `select,DIRECT,PROXY`，仍默认直连，需要时可切到 `PROXY`；首项是 `REJECT` 的组输出 `select,REJECT`；只含 `DIRECT` 的组（`standard` 的 `🎯 全球直连`）保持 `select,DIRECT`。
-  - 只输出被规则引用到的组：`personal` 的 `🚀 Select`（全节点池）、`🌐 Other` 与地区 `url-test` 组、`standard` 的 `🚀 节点选择` 不再出现，既缩短列表也省掉没人使用的自动测速；被规则直接引用的 `url-test` 组仍原样保留（带 `url` / `interval` / `tolerance`）。
-  - `DIRECT` / `REJECT` / `PROXY` 三个内置名会被保留，节点或组撞名时（例如自定义模板里名为 `Proxy` 的组）加 ` #2` 后缀，规则里的引用同步改名。
+- 策略组精简（Shadowrocket 专用）：Shadowrocket 会把每个策略组平铺在手机上，`personal` 的 20 来个组原本共享同一批候选，看不出该选哪个。转换时先把每个 `select` 组的成员按原默认走向裁到 1～2 项：
+  - `MATCH` / `FINAL` 指向的终端策略组（`personal` 的 `🚀 Proxies`、`standard` 的 `🐟 漏网之鱼`、`basic` 的 `🚀 节点选择`）裁成 `select,PROXY`——Shadowrocket 内置的 `PROXY` 跟随首页当前手动选择的节点，用户只需在首页选节点；
+  - 原默认走代理的组（`🤖 AI`、`📲 Telegram`、`🎥 Streaming`、`💬 Social`、`💳 Payment`、`🔍 Google`、`🛰️ Proxy` 等，或首项指向节点/组）同样裁成 `select,PROXY`；
+  - 原首项是 `DIRECT` 的组（`🪟 Microsoft`、`🍎 Apple`、`🎮 Game`、`🔌 NonstandardPort`）裁成 `select,DIRECT,PROXY`，仍默认直连，需要时可切到 `PROXY`；首项是 `REJECT` 的组裁成 `select,REJECT`；只含 `DIRECT` 的组（`standard` 的 `🎯 全球直连`）保持 `select,DIRECT`；
+  - 只考虑被规则引用到的组：`personal` 的 `🚀 Select`（全节点池）、`🌐 Other` 与地区 `url-test` 组不再出现，既缩短列表也省掉没人使用的自动测速；被规则直接引用的 `url-test` 组仍原样保留（带 `url` / `interval` / `tolerance`）。
+- 空壳策略组清理（Shadowrocket 专用）：裁完后只剩**一个**内置策略的 `select` 组（即上面裁成 `select,PROXY` / `select,DIRECT` / `select,REJECT` 的组）已经没有任何可选项，等于空壳——转换时直接删掉该组，并把引用它的规则改写成那个内置策略（规则本身不会悬空）：
+  - `personal`：`🚀 Proxies` / `🛰️ Proxy` / `🤖 AI` / `📲 Telegram` / `🎥 Streaming` / `💬 Social` / `💳 Payment` / `🔍 Google` 全部消失，对应规则直接写 `PROXY`，`FINAL,🚀 Proxies` 变成 `FINAL,PROXY`；`[Proxy Group]` 只剩 4 个真正可切换的开关组 `🎮 Game` / `🪟 Microsoft` / `🍎 Apple` / `🔌 NonstandardPort = select,DIRECT,PROXY`；
+  - `standard`：所有规则本来就走内置策略，`[Proxy Group]` 整段省略，规则直接写 `PROXY` / `DIRECT` / `REJECT`，末尾 `FINAL,PROXY`；
+  - `basic`：同上，`[Proxy Group]` 整段省略，末尾 `FINAL,PROXY`；
+  - 自定义模板里被裁成单一内置策略的组（例如名为 `Proxy` 的终端组）同样消失，规则改写成 `PROXY`。
+  - `DIRECT` / `REJECT` / `PROXY` 三个内置名会被保留，节点或组撞名时加 ` #2` 后缀，规则里的引用同步改名。
+  - 注意：不带 `[Proxy Group]` 段的配置与 `PROXY` 跟随首页节点均依据 Shadowrocket 手册与社区配置推断，**尚未在 iOS 真机上验证**。
 - `MATCH,<策略>` → `FINAL,<策略>`；`RULE-SET,<provider>,<策略>` → `RULE-SET,<provider 的 url>,<策略>`。`personal` 预设每个规则集带 raw.githubusercontent.com 与 jsDelivr 两个源，Shadowrocket 输出只保留 jsDelivr 镜像（raw 规则改写到 jsDelivr 并去重，因为 GitHub raw 国内无法直连）；没有镜像的自定义 provider 原样输出。`personal` 顶部的 `DOMAIN,self.events.data.microsoft.com,DIRECT` 原样输出在 `ai` 等 `RULE-SET` 之前，优先生效。
 - `GEOIP,LAN,<策略>` 展开为 7 条私有网段 `IP-CIDR,<cidr>,<策略>,no-resolve`；复合规则中的 `NETWORK,udp|tcp` 改写为 `PROTOCOL,UDP|TCP`，其余规则类型按原顺序输出。
-- 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`）；`select` 组按上面的精简规则只带 1～2 项，`url-test` 等自动组保留节点成员并带 `url` / `interval` / `tolerance`。
+- 组类型 `select` / `url-test` / `fallback` / `load-balance` 原样输出（`relay` 降级为 `select`）；输出的 `select` 组都至少还剩两个可选项（`DIRECT,PROXY`），只剩一个内置策略的空壳组已按上面的规则删除，`url-test` 等自动组保留节点成员并带 `url` / `interval` / `tolerance`。
 - 没有 Shadowrocket 本地节点行语法的节点（`SSR`、`VLESS Reality`、gRPC 传输、无 uuid/password 的 TUIC v4）会被跳过并记入 `# Skipped nodes:` 注释头；无法识别的规则类型跳过并记入 `# Dropped rules:`。这类订阅请继续使用默认的 Base64 分享链接。
 - `[URL Rewrite]` 固定输出参考模板里的两条 302 重定向：`^https?://(www.)?g.cn https://www.google.com 302`、`^https?://(www.)?google.cn https://www.google.com 302`，把已停用的 `g.cn` / `google.cn` 跳到 `www.google.com`，让这些请求继续按 Google 的分流规则走代理。
 

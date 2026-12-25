@@ -155,7 +155,7 @@ for (const target of TARGET_DEFINITIONS) {
         // preset is requested; without one it stays Base64 share links.
         assert.match(output, /^\[General\]$/m, 'shadowrocket CONF should define [General]')
         assert.match(output, /^\[Proxy\]$/m, 'shadowrocket CONF should define [Proxy]')
-        assert.match(output, /^\[Proxy Group\]$/m, 'shadowrocket CONF should define [Proxy Group]')
+        assert.doesNotMatch(output, /^\[Proxy Group\]$/m, 'a preset whose rules only need builtin policies should omit the empty [Proxy Group] section')
         assert.match(output, /^\[Rule\]$/m, 'shadowrocket CONF should define [Rule]')
         assert.match(output, /^\[URL Rewrite\]$/m, 'shadowrocket CONF should define [URL Rewrite]')
         assert.match(output, /^\^https\?:\/\/\(www\.\)\?g\.cn https:\/\/www\.google\.com 302$/m, 'g.cn should 302 to google.com')
@@ -201,11 +201,14 @@ assert.match(shadowrocket, /^Snell = snell,example\.com,443,password=psk,obfs=ht
 assert.match(shadowrocket, /^HTTP = http,example\.com,8080,user,pass$/m)
 assert.match(shadowrocket, /^SOCKS5 = socks5,example\.com,1080,user,pass$/m)
 assert.match(shadowrocket, /^AnyTLS = anytls,example\.com,443,password=pass:word,peer=example\.com,alpn=h2\|http\/1\.1,allowInsecure=1$/m)
-assert.match(shadowrocket, /^🚀 节点选择 = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
-assert.doesNotMatch(shadowrocket, /^🚀 节点选择 = select,.*Duplicate/, 'all-node candidate lists are trimmed out of Shadowrocket select groups')
+// basic only routes through builtin policies, so the MATCH group collapses to
+// PROXY: the rules point at PROXY directly and no [Proxy Group] is emitted.
+assert.doesNotMatch(shadowrocket, /^\[Proxy Group\]$/m, 'a config without any switchable group omits [Proxy Group]')
+assert.doesNotMatch(shadowrocket, /^🚀 节点选择 = /m, 'a group trimmed to a single builtin policy is replaced by that policy')
+assert.doesNotMatch(shadowrocket, /= select,/, 'no select group survives when every route is a builtin policy')
 assert.match(shadowrocket, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m, 'GEOIP,LAN expands into private IP-CIDR rules')
 assert.match(shadowrocket, /^GEOIP,CN,DIRECT$/m)
-assert.match(shadowrocket, /^FINAL,🚀 节点选择$/m, 'MATCH becomes FINAL')
+assert.match(shadowrocket, /^FINAL,PROXY$/m, 'MATCH becomes FINAL and its deleted group becomes PROXY')
 assert.ok(
     shadowrocket.indexOf('[URL Rewrite]\n^https?://(www.)?g.cn https://www.google.com 302\n^https?://(www.)?google.cn https://www.google.com 302') > shadowrocket.indexOf('[Rule]'),
     'URL Rewrite rules follow the [Rule] section'
@@ -220,7 +223,7 @@ assert.match(contentTypeForTarget('shadowrocket', { rulePreset: 'basic' }), /^te
 // GitHub source of every rule-set is dropped in favour of its jsDelivr mirror
 // (unreachable from mainland China), and the AND rule uses PROTOCOL.
 const shadowrocketPersonal = convertToTarget(nodes, 'shadowrocket', { udp: true, skipCert: false, rulePreset: 'personal' })
-assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,🤖 AI$/m)
+assert.match(shadowrocketPersonal, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,PROXY$/m)
 assert.doesNotMatch(shadowrocketPersonal, /raw\.githubusercontent\.com/, 'raw GitHub rule-set URLs are replaced by their jsDelivr mirror')
 assert.equal(
     shadowrocketPersonal.split('\n').filter(line => line.startsWith('RULE-SET,')).length,
@@ -230,30 +233,51 @@ assert.equal(
 assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must reference provider URLs, not provider names')
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
-assert.match(shadowrocketPersonal, /^FINAL,🚀 Proxies$/m)
+assert.match(shadowrocketPersonal, /^FINAL,PROXY$/m, 'MATCH becomes FINAL and its deleted group becomes PROXY')
 // Shadowrocket flattens every policy group onto one phone screen, so the
-// converter keeps the preset's group names and rules but trims each select
-// group to one or two choices: PROXY (follow the home-screen node) or
-// DIRECT,PROXY for groups that used to default to DIRECT.
-assert.match(shadowrocketPersonal, /^🚀 Proxies = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
-for (const groupName of ['🛰️ Proxy', '🤖 AI', '📲 Telegram', '🎥 Streaming', '💬 Social', '💳 Payment', '🔍 Google']) {
-    const line = shadowrocketPersonal.split('\n').find(item => item.startsWith(`${groupName} = `))
-    assert.equal(line, `${groupName} = select,PROXY`, `${groupName} is trimmed to PROXY only`)
+// converter trims each select group to one or two choices. A group trimmed to
+// a single builtin policy (PROXY / DIRECT / REJECT) is a shell with nothing to
+// switch, so it is dropped and its rules point at that builtin directly. Only
+// groups that still offer a choice (DIRECT,PROXY) survive in [Proxy Group].
+for (const groupName of ['🚀 Proxies', '🚀 Select', '🛰️ Proxy', '🤖 AI', '📲 Telegram', '🎥 Streaming', '💬 Social', '💳 Payment', '🔍 Google']) {
+    assert.doesNotMatch(
+        shadowrocketPersonal,
+        new RegExp(`^${groupName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} = `, 'm'),
+        `${groupName} collapses into its single builtin policy and is not emitted`
+    )
 }
 for (const groupName of ['🪟 Microsoft', '🍎 Apple', '🎮 Game', '🔌 NonstandardPort']) {
     const line = shadowrocketPersonal.split('\n').find(item => item.startsWith(`${groupName} = `))
     assert.equal(line, `${groupName} = select,DIRECT,PROXY`, `${groupName} keeps DIRECT first and can flip to PROXY`)
 }
+assert.equal(
+    shadowrocketPersonal.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n').length,
+    4,
+    'only the four switchable groups are emitted'
+)
 assert.ok(
     shadowrocketPersonal.split('\n').indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
-    shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ai.list,🤖 AI'),
+    shadowrocketPersonal.split('\n').indexOf('RULE-SET,https://cdn.jsdelivr.net/gh/Njryadmin/personal-rules@main/dist/rules/ai.list,PROXY'),
     'self.events.data.microsoft.com must be forced DIRECT before the AI rule-set'
 )
 assert.doesNotMatch(shadowrocketPersonal, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
 assert.doesNotMatch(shadowrocketPersonal, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
 assert.doesNotMatch(shadowrocketPersonal, /^.*= url-test,/m, 'unreferenced url-test groups are not emitted')
 assert.doesNotMatch(shadowrocketPersonal, /^.+ = select,(?!PROXY$|DIRECT,PROXY$|DIRECT$|REJECT$)/m, 'every Shadowrocket select group carries one or two choices only')
-assert.ok(shadowrocketPersonal.split('\n').indexOf('FINAL,🚀 Proxies') > shadowrocketPersonal.split('\n').indexOf('AND,((PROTOCOL,UDP),(DST-PORT,443)),REJECT'))
+assert.ok(shadowrocketPersonal.split('\n').indexOf('FINAL,PROXY') > shadowrocketPersonal.split('\n').indexOf('AND,((PROTOCOL,UDP),(DST-PORT,443)),REJECT'))
+// Dropping the shell groups must never leave a rule pointing at a name that
+// no longer exists: every policy token is a builtin or an emitted group.
+const personalGroupNames = new Set(
+    shadowrocketPersonal.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n').map(line => line.split(' = ')[0])
+)
+for (const ruleLine of shadowrocketPersonal.split('[Rule]\n')[1].split('\n\n[URL Rewrite]')[0].split('\n')) {
+    const tokens = ruleLine.split(',').map(token => token.trim()).filter(Boolean)
+    const tail = tokens[tokens.length - 1] === 'no-resolve' ? tokens[tokens.length - 2] : tokens[tokens.length - 1]
+    assert.ok(
+        ['DIRECT', 'REJECT', 'PROXY'].includes(tail) || personalGroupNames.has(tail),
+        `rule policy must exist in the emitted config: ${ruleLine}`
+    )
+}
 // Nodes whose local syntax is unknown are skipped and reported in the header.
 const shadowrocketOnlyReality = convertToTarget(nodes.filter(node => node.type === 'vless'), 'shadowrocket', { rulePreset: 'basic' })
 assert.equal(shadowrocketOnlyReality, '', 'a subscription with only VLESS Reality nodes cannot build a Shadowrocket CONF profile')

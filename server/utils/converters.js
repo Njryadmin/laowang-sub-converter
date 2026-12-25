@@ -612,8 +612,24 @@ function convertToShadowrocket(nodes, options) {
 
     const terminalGroup = shadowrocketTerminalGroup(rules)
     const simplifiedGroups = shadowrocketSimplifiedGroups(proxyGroups, rules, terminalGroup)
-    const groupNameMap = new Map()
+    // A select group trimmed to a single builtin candidate (PROXY / DIRECT /
+    // REJECT) offers no choice at all: its rules point at that builtin
+    // directly and the group is dropped, so e.g. `FINAL,🚀 Proxies` becomes
+    // `FINAL,PROXY`. Only groups that still toggle (DIRECT,PROXY) or auto
+    // groups referenced by a rule survive.
+    const policyAlias = new Map()
+    const emittedGroups = []
     for (const group of simplifiedGroups) {
+        const type = SHADOWROCKET_GROUP_TYPES.has(group.type) ? group.type : 'select'
+        const members = Array.isArray(group.proxies) ? group.proxies : []
+        if (type === 'select' && members.length === 1 && SHADOWROCKET_BUILTIN_POLICIES.includes(members[0])) {
+            policyAlias.set(group.name, members[0])
+            continue
+        }
+        emittedGroups.push(group)
+    }
+    const groupNameMap = new Map()
+    for (const group of emittedGroups) {
         const baseName = inlineName(group.name)
         let name = baseName
         let suffix = 2
@@ -621,9 +637,9 @@ function convertToShadowrocket(nodes, options) {
         usedNames.add(name.toLocaleLowerCase())
         groupNameMap.set(group.name, name)
     }
-    const policyFor = value => groupNameMap.get(value) || SHADOWROCKET_POLICY_MAP[value] || value
+    const policyFor = value => policyAlias.get(value) || groupNameMap.get(value) || SHADOWROCKET_POLICY_MAP[value] || value
 
-    const groupLines = simplifiedGroups.map(group => shadowrocketGroupLine(
+    const groupLines = emittedGroups.map(group => shadowrocketGroupLine(
         groupNameMap.get(group.name),
         group,
         policyFor
@@ -644,24 +660,28 @@ function convertToShadowrocket(nodes, options) {
         `# Generated: ${new Date().toISOString()}`
     ]
 
-    return [
+    const sections = [
         ...header,
         '',
         '[General]',
         ...SHADOWROCKET_GENERAL_LINES,
         '',
         '[Proxy]',
-        ...proxies.map(proxy => proxy.line),
-        '',
-        '[Proxy Group]',
-        ...groupLines,
+        ...proxies.map(proxy => proxy.line)
+    ]
+    // Presets whose rules only need builtins (basic, standard …) come out
+    // with no policy group at all; Shadowrocket accepts configs without a
+    // [Proxy Group] section, so the empty header is left out.
+    if (groupLines.length) sections.push('', '[Proxy Group]', ...groupLines)
+    sections.push(
         '',
         '[Rule]',
         ...convertedRules.lines,
         '',
         '[URL Rewrite]',
         ...SHADOWROCKET_URL_REWRITE_LINES
-    ].join('\n')
+    )
+    return sections.join('\n')
 }
 
 function shadowrocketProxyBody(node, options) {
@@ -800,7 +820,7 @@ function shadowrocketSkipReason(node) {
 // group as a flat list on a phone, and a preset built for mihomo (a dozen
 // select groups sharing the same four or five candidates) is unreadable
 // there, so Shadowrocket output trims each select group to the one choice a
-// phone user needs while keeping every group name and rule untouched:
+// phone user needs:
 // - the terminal group becomes `select,PROXY` (builtin PROXY follows the node
 //   picked on Shadowrocket's home screen);
 // - other select groups follow their original default: `select,PROXY` when it
@@ -809,7 +829,12 @@ function shadowrocketSkipReason(node) {
 //   a direct-first group to the home node);
 // - only groups that a rule points at are emitted, so unreferenced pools such
 //   as the all-node Select group and the regional url-test groups disappear
-//   (url-test groups referenced by a rule are kept unchanged).
+//   (url-test groups referenced by a rule are kept unchanged);
+// - a select group trimmed to a single builtin candidate is a shell with
+//   nothing to switch, so convertToShadowrocket drops it and rewrites its
+//   rules to that builtin (see policyAlias): the personal preset keeps only
+//   its four DIRECT,PROXY switches, and presets whose rules are all builtin
+//   (basic, standard) emit no [Proxy Group] section at all.
 function shadowrocketTerminalGroup(rules) {
     for (const rule of rules) {
         const match = /^(?:MATCH|FINAL)\s*,\s*([^,]+)/i.exec(String(rule || '').trim())

@@ -511,7 +511,7 @@ async function main() {
         assert.match(shadowrocketPreset.headers['content-disposition'], /filename="config\.conf"/)
         assert.match(shadowrocketPreset.body, /^\[General\]$/m)
         assert.match(shadowrocketPreset.body, /^\[Proxy\]$/m)
-        assert.match(shadowrocketPreset.body, /^\[Proxy Group\]$/m)
+        assert.doesNotMatch(shadowrocketPreset.body, /^\[Proxy Group\]$/m, 'standard routes only through builtins, so the empty [Proxy Group] section is omitted')
         assert.match(shadowrocketPreset.body, /^\[Rule\]$/m)
         assert.match(shadowrocketPreset.body, /^dns-server = https:\/\/doh\.pub\/dns-query,https:\/\/dns\.alidns\.com\/dns-query,223\.5\.5\.5,119\.29\.29\.29$/m)
         assert.match(shadowrocketPreset.body, /^fallback-dns-server = https:\/\/1\.1\.1\.1\/dns-query#proxy$/m)
@@ -524,14 +524,21 @@ async function main() {
         assert.doesNotMatch(shadowrocketPreset.body, /^(?:direct|proxy)-dns-server =/m)
         assert.match(shadowrocketPreset.body, new RegExp(`^Mock-SS = ss,127\\.0\\.0\\.1,${onlineA.port},password=password,method=aes-256-gcm$`, 'm'))
         assert.match(shadowrocketPreset.body, /^Mock-AnyTLS = anytls,127\.0\.0\.1,/m)
-        assert.match(shadowrocketPreset.body, /^📲 电报消息 = select,PROXY$/m, 'proxy-bound select groups are trimmed to PROXY')
-        assert.match(shadowrocketPreset.body, /^🎯 全球直连 = select,DIRECT$/m, 'a direct-only group keeps DIRECT')
-        assert.match(shadowrocketPreset.body, /^🛑 广告拦截 = select,REJECT$/m, 'a reject-only group keeps REJECT')
-        assert.match(shadowrocketPreset.body, /^🐟 漏网之鱼 = select,PROXY$/m, 'the MATCH target group is trimmed to the builtin PROXY policy')
-        assert.doesNotMatch(shadowrocketPreset.body, /^🚀 节点选择 = /m, 'the unreferenced all-node Select group is not emitted')
-        assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,🤖 AI 服务$/m)
-        assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,🎯 全球直连,no-resolve$/m)
-        assert.match(shadowrocketPreset.body, /^FINAL,🐟 漏网之鱼$/m)
+        // Every standard rule routes through a builtin, so each select group
+        // would hold a single candidate: the groups are dropped and the rules
+        // carry PROXY / DIRECT / REJECT directly.
+        for (const groupName of ['📲 电报消息', '🎯 全球直连', '🛑 广告拦截', '🐟 漏网之鱼', '🚀 节点选择']) {
+            assert.doesNotMatch(
+                shadowrocketPreset.body,
+                new RegExp(`^${groupName} = `, 'm'),
+                `${groupName} collapses into its single builtin policy and is not emitted`
+            )
+        }
+        assert.doesNotMatch(shadowrocketPreset.body, /= select,/, 'no select group survives in the standard preset')
+        assert.match(shadowrocketPreset.body, /^DOMAIN-SUFFIX,openai\.com,PROXY$/m)
+        assert.match(shadowrocketPreset.body, /^IP-CIDR,192\.168\.0\.0\/16,DIRECT,no-resolve$/m)
+        assert.match(shadowrocketPreset.body, /^DOMAIN-KEYWORD,adservice,REJECT$/m)
+        assert.match(shadowrocketPreset.body, /^FINAL,PROXY$/m)
         assert.doesNotMatch(shadowrocketPreset.body, /MATCH,/, 'Shadowrocket rules use FINAL instead of MATCH')
         assert.doesNotMatch(shadowrocketPreset.body, /\bundefined\b/)
         assert.match(shadowrocketPreset.body, /^\[URL Rewrite\]$/m)
@@ -556,23 +563,29 @@ async function main() {
         assert.doesNotMatch(shadowrocketPersonal.body, /^🚀 Select = /m, 'the unreferenced all-node Select group is not emitted')
         assert.doesNotMatch(shadowrocketPersonal.body, /^🌐 Other = /m, 'the unreferenced url-test Other group is not emitted')
         assert.doesNotMatch(shadowrocketPersonal.body, /^.*= url-test,/m, 'unreferenced url-test groups are not emitted')
-        assert.match(
-            shadowrocketPersonal.body,
-            /^🚀 Proxies = select,PROXY$/m,
-            `Proxies is trimmed to the builtin PROXY policy: ${shadowrocketPersonal.body.split('\n').filter(line => line.includes('Proxies =')).join(' | ')}`
-        )
-        assert.match(shadowrocketPersonal.body, /^🤖 AI = select,PROXY$/m)
+        // Groups that only proxy (or only reject/direct) end up with a single
+        // builtin candidate: they are dropped and their rules use PROXY /
+        // DIRECT / REJECT directly, leaving only the groups that can switch.
+        for (const groupName of ['🚀 Proxies', '🛰️ Proxy', '🤖 AI', '📲 Telegram', '🎥 Streaming', '💬 Social', '💳 Payment', '🔍 Google']) {
+            assert.doesNotMatch(
+                shadowrocketPersonal.body,
+                new RegExp(`^${groupName} = `, 'm'),
+                `${groupName} collapses into PROXY and is not emitted`
+            )
+        }
         assert.match(shadowrocketPersonal.body, /^🪟 Microsoft = select,DIRECT,PROXY$/m)
+        assert.match(shadowrocketPersonal.body, /^🍎 Apple = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^🎮 Game = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^🔌 NonstandardPort = select,DIRECT,PROXY$/m)
         assert.match(shadowrocketPersonal.body, /^DOMAIN,self\.events\.data\.microsoft\.com,DIRECT$/m)
-        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,🤖 AI$/m)
+        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/ai\.list,PROXY$/m)
+        assert.match(shadowrocketPersonal.body, /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/games\.list,🎮 Game$/m)
         assert.doesNotMatch(shadowrocketPersonal.body, /raw\.githubusercontent\.com/, 'raw GitHub rule-set URLs are replaced by their jsDelivr mirror')
         assert.match(shadowrocketPersonal.body, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
-        assert.match(shadowrocketPersonal.body, /^FINAL,🚀 Proxies$/m)
+        assert.match(shadowrocketPersonal.body, /^FINAL,PROXY$/m)
         assert.ok(
             shadowrocketPersonal.body.indexOf('DOMAIN,self.events.data.microsoft.com,DIRECT') <
-            shadowrocketPersonal.body.indexOf('dist/rules/ai.list,🤖 AI'),
+            shadowrocketPersonal.body.indexOf('dist/rules/ai.list,PROXY'),
             'the Microsoft telemetry domain must be DIRECT before the AI rule-set'
         )
         assert.doesNotMatch(shadowrocketPersonal.body, /^RULE-SET,(?!https?:)/m, 'RULE-SET rules should reference provider URLs')
@@ -585,14 +598,13 @@ async function main() {
         assert.equal(shadowrocketCustom.status, 200, shadowrocketCustom.body)
         const customShadowrocketGroups = shadowrocketCustom.body.split('[Proxy Group]\n')[1].split('\n\n[Rule]')[0].split('\n')
         assert.deepEqual(customShadowrocketGroups, [
-            'Proxy #2 = select,PROXY',
             'SS Only = url-test,Mock-SS,url=http://www.gstatic.com/generate_204,interval=300,tolerance=150'
         ])
         const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n\n[URL Rewrite]')[0].split('\n')
         assert.deepEqual(customShadowrocketRules, [
-            'RULE-SET,https://example.com/custom.list,Proxy #2',
+            'RULE-SET,https://example.com/custom.list,PROXY',
             'DOMAIN-SUFFIX,example.com,SS Only',
-            'FINAL,Proxy #2'
+            'FINAL,PROXY'
         ])
 
         // A malformed custom file must never break preset listing or conversion.
@@ -666,7 +678,7 @@ async function main() {
         assert.equal(shadowrocketMerge.status, 200, shadowrocketMerge.body)
         assert.match(shadowrocketMerge.headers['content-disposition'], /filename="merged-shadowrocket\.conf"/)
         assert.match(shadowrocketMerge.body, /^\[Proxy\]$/m)
-        assert.match(shadowrocketMerge.body, /^FINAL,🐟 漏网之鱼$/m)
+        assert.match(shadowrocketMerge.body, /^FINAL,PROXY$/m)
 
         const healthCheck = await request(appPort, 'POST', '/api/health/check', {
             url: health,
@@ -691,7 +703,7 @@ async function main() {
         const shadowrocketHealthJson = JSON.parse(shadowrocketHealth.body)
         assert.equal(shadowrocketHealthJson.exportFileName, 'online-nodes.conf')
         assert.match(shadowrocketHealthJson.exportConfig, /^\[Proxy\]$/m)
-        assert.match(shadowrocketHealthJson.exportConfig, /^FINAL,🐟 漏网之鱼$/m)
+        assert.match(shadowrocketHealthJson.exportConfig, /^FINAL,PROXY$/m)
         assert.doesNotMatch(shadowrocketHealthJson.exportConfig, /Mock-Offline/)
 
         const ping = await request(appPort, 'GET', `/api/health/ping?server=127.0.0.1&port=${onlineA.port}&timeout=800`)
