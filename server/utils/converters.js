@@ -142,9 +142,10 @@ const CLASH_DOMESTIC_DNS = [
 const CLASH_BOOTSTRAP_DNS = ['223.5.5.5', '119.29.29.29']
 // Foreign resolvers. `#RULES` means "send the query through the proxy the
 // routing rules pick for this domain", so the DNS answer comes from the same
-// exit IP as the traffic it belongs to. Under fake-ip the real resolution
-// happens when the outbound connection is created, so a per-service policy
-// (`#<group>`) would pick the very same group and is therefore not emitted.
+// exit IP as the traffic it belongs to. Reasoning (not measured on a real
+// proxy exit): under fake-ip the real resolution happens when the outbound
+// connection is created, so a per-service policy (`#<group>`) should pick the
+// very same group and is therefore not emitted.
 const CLASH_PROXY_DNS = ['https://8.8.8.8/dns-query#RULES', 'https://1.1.1.1/dns-query#RULES']
 // The DoH resolvers of `direct-nameserver` are hostnames, so their own
 // resolution must not depend on a hijackable DNS answer: they are pinned in

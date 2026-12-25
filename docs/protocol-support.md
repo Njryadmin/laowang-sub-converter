@@ -171,7 +171,7 @@ Stash / 经典 Clash 走 `clashLegacyDnsConfig()`：保守的 fake-ip + `fallbac
 | `fake-ip-filter: ['*', rule-set:cn, ...]` | `rule-set:fakeip-filter`、`rule-set:trackers` + 本地域名 | **不抄 `'*'`**：blacklist 模式下 `'*'` 匹配所有域名，等于关掉 fake-ip；参考模板靠后面的 rule-set 兜底，而本项目的规则集来自预设，不能假定存在 |
 | `nameserver: tcp://1.1.1.1#默认代理` 等 | `https://8.8.8.8/dns-query#RULES` 等 | 用加密 DoH 代替明文 DNS-over-TCP |
 | `nameserver-policy` 的 `'*': system` | 不设 `'*'` | 模板用「system + 逐服务覆盖」，前提是逐服务清单穷举；本项目改为「默认走境外 DoH（经代理），国内规则集单独指到国内 DNS」，覆盖面不依赖穷举 |
-| `nameserver-policy` 的逐服务策略（`rule-set:ai`、`rule-set:youtube` …） | 不输出逐服务策略 | fake-ip 下真实解析发生在建连时，`#RULES` 已经让 DNS 走到与流量相同的策略组；逐服务策略只会在规则集重叠时引入不一致 |
+| `nameserver-policy` 的逐服务策略（`rule-set:ai`、`rule-set:youtube` …） | 不输出逐服务策略 | 推断：fake-ip 下真实解析发生在建连时，`#RULES` 已让 DNS 走到与流量相同的策略组，逐服务策略在规则集重叠时反而可能引入不一致。**该推断未在真实代理出口上逐域名验证** |
 | `sniffer.override-destination: false` | `false` | 对齐 |
 | `sniffer.skip-domain`（`Mijia Cloud`、`+.push.apple.com`） | 不输出 | 与订阅者无关的个人条目，不能写进通用生成器 |
 
@@ -193,8 +193,10 @@ Stash / 经典 Clash 走 `clashLegacyDnsConfig()`：保守的 fake-ip + `fallbac
   - `www.cmbchina.com` → `58.33.159.53`（命中 `fakeip-filter`，走国内 DNS 返回真实 CDN 地址）。
   - `test.local` → NXDOMAIN（`+.local` 命中 fake-ip-filter，不下发 fake-IP）。
   - 运行日志无 DNS 报错。
-- DoH 端点连通性实测：`doh.pub` @ `120.53.53.53` / `1.12.12.12` 返回 HTTP 200；`dns.alidns.com` @ `223.5.5.5` / `223.6.6.6` 返回 HTTP 400（服务器可达，仅要求标准 `dns-message` 报文）。
+- DoH 端点连通性实测：用 RFC 8484 报文（`content-type: application/dns-message`，查询 `example.com` 的 A/AAAA）向钉扎 IP 发起 POST，`doh.pub` @ `120.53.53.53` / `1.12.12.12` 与 `dns.alidns.com` @ `223.5.5.5` / `223.6.6.6` 均返回 HTTP 200、`rcode=0`、2 条 Answer。
 - `#RULES` 生效证据：日志出现 `[TCP] dial 🚀 Proxies (match Match/) mihomo --> 8.8.8.8:443`，即 DoH 查询确实交给了规则引擎并命中 `MATCH` 策略组。
+- Telegram 跳过嗅探不影响其分流：`personal-rules/dist/rules/telegram.list` 含 35 条 `IP-CIDR` / `IP-CIDR6` / `IP-ASN`（含 `149.154.160.0/20`、`91.105.192.0/23`、`185.76.151.0/24` 等本次加入 `skip-dst-address` 的网段），因此直连 Telegram DC IP 的连接仍能命中 `RULE-SET,telegram`。
+- 兼容性提示：`skip-dst-address` 是较新的 mihomo 字段。若路由器上的内核偏旧而报未知字段，删掉该段即可，其余修正不受影响；`override-destination` 改回 `true` 也只需一行（它只影响纯 IP 连接是否改写目的地址）。
 
 ## 7. 证据分级
 
