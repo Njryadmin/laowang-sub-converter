@@ -260,6 +260,14 @@ assert.equal(
     'one jsDelivr line per rule-set, no raw duplicates'
 )
 assert.doesNotMatch(shadowrocketPersonal, /^RULE-SET,ai,/m, 'RULE-SET must reference provider URLs, not provider names')
+// The binary .mrs rule-sets are only for the mihomo family: Shadowrocket
+// reads the classical text and must never see a .mrs URL.
+assert.doesNotMatch(shadowrocketPersonal, /\.mrs/, 'Shadowrocket must not reference the binary .mrs rule-sets')
+assert.match(
+    shadowrocketPersonal,
+    /^RULE-SET,https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/microsoft\.list,🪟 Microsoft$/m,
+    'Shadowrocket keeps the classical .list rule-sets'
+)
 assert.match(shadowrocketPersonal, /^AND,\(\(PROTOCOL,UDP\),\(DST-PORT,443\)\),REJECT$/m)
 assert.match(shadowrocketPersonal, /^DST-PORT,1-79,🔌 NonstandardPort$/m)
 assert.match(shadowrocketPersonal, /^FINAL,PROXY$/m, 'MATCH becomes FINAL and its deleted group becomes PROXY')
@@ -376,6 +384,17 @@ for (const ruleSet of singBox.route.rule_set) {
     assert.equal(ruleSet.download_detour, 'proxy')
     assert.match(ruleSet.url, /^https:\/\/cdn\.jsdelivr\.net\/gh\/Njryadmin\/personal-rules@main\/dist\/rules\/[a-z-]+\.srs$/)
 }
+// The binary .mrs rule-sets are a mihomo-only optimisation: sing-box keeps
+// reading its own .srs binaries, including for the sets that mihomo loads as
+// .mrs.
+const singBoxRuleSetTags = new Set(singBox.route.rule_set.map(ruleSet => ruleSet.tag))
+for (const tag of ['networktest', 'microsoft']) {
+    assert.ok(singBoxRuleSetTags.has(tag), `sing-box should keep the ${tag} rule-set`)
+}
+assert.ok(
+    singBox.route.rule_set.every(ruleSet => !ruleSet.url.endsWith('.mrs')),
+    'sing-box must not reference the mihomo .mrs rule-sets'
+)
 const singBoxTags = new Set(singBox.outbounds.map(outbound => outbound.tag))
 for (const rule of singBox.route.rules) {
     assert.ok(singBoxTags.has(rule.outbound), `sing-box rule must point at an existing outbound: ${JSON.stringify(rule)}`)

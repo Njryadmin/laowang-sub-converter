@@ -71,6 +71,15 @@ conversion reports.
   default contradicts the source), and `skip-dst-address` now skips the
   private ranges plus the Telegram DC ranges so sniffing cannot rewrite the
   destination of LAN services.
+- The mihomo-family targets now load the binary `.mrs` rule-sets for the four
+  pure-domain sets (`fakeip-filter`, `trackers`, `networktest`, `microsoft`),
+  which personal-rules publishes next to the classical text. The download
+  shrinks by 60%–72% (`fakeip-filter` 17.9 KB → 5.6 KB, `networktest`
+  55.0 KB → 15.6 KB, `microsoft` 21.1 KB → 6.9 KB, `trackers` 4.2 KB →
+  1.7 KB) and the lookup becomes a trie hit instead of a classical rule scan,
+  which matters for `fakeip-filter` because it runs on every DNS query. The
+  mixed sets keep the classical text, Shadowrocket keeps reading `.list`,
+  sing-box keeps reading `.srs`, and Stash / classic Clash are unchanged.
 - `docs/protocol-support.md` gained a section on the generated DNS / sniffer
   configuration, the differences against the reference template, the
   rule-set gap between the template and `personal-rules`, and the measured

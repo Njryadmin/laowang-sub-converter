@@ -337,10 +337,19 @@ async function main() {
                             interval: 86400,
                             path: './ruleset/custom.list',
                             url: 'https://example.com/custom.list'
+                        },
+                        microsoft: {
+                            type: 'http',
+                            behavior: 'classical',
+                            format: 'yaml',
+                            interval: 86400,
+                            path: './ruleset/custom-microsoft.yaml',
+                            url: 'https://example.com/custom-microsoft.yaml'
                         }
                     },
                     rules: [
                         'RULE-SET,custom,Proxy',
+                        'RULE-SET,microsoft,Proxy',
                         'DOMAIN-SUFFIX,example.com,SS Only',
                         'DOMAIN-SUFFIX,dropped.example,Missing Group',
                         'RULE-SET,missing,Proxy',
@@ -353,7 +362,7 @@ async function main() {
         assert.equal(customPresets.status, 200, customPresets.body)
         const customPreset = JSON.parse(customPresets.body).find(preset => preset.id === 'my-rules')
         assert.ok(customPreset, 'custom preset from DATA_DIR/rules.json should be listed')
-        assert.equal(customPreset.ruleCount, 3, 'rules with unknown groups or providers should be dropped')
+        assert.equal(customPreset.ruleCount, 4, 'rules with unknown groups or providers should be dropped')
         assert.equal(customPreset.groupCount, 4)
 
         const customConvert = await request(
@@ -380,8 +389,20 @@ async function main() {
             path: './ruleset/custom.list',
             url: 'https://example.com/custom.list'
         })
+        // A custom preset may reuse a personal-rules provider name for a
+        // different file: only the personal-rules `.list` artefacts are
+        // switched to the binary `.mrs`.
+        assert.deepEqual(customConfig['rule-providers'].microsoft, {
+            type: 'http',
+            behavior: 'classical',
+            format: 'yaml',
+            interval: 86400,
+            path: './ruleset/custom-microsoft.yaml',
+            url: 'https://example.com/custom-microsoft.yaml'
+        })
         assert.deepEqual(customConfig.rules, [
             'RULE-SET,custom,Proxy',
+            'RULE-SET,microsoft,Proxy',
             'DOMAIN-SUFFIX,example.com,SS Only',
             'MATCH,Proxy'
         ])
@@ -398,11 +419,48 @@ async function main() {
         assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
         // DNS-only rule-sets: mirrored from personal-rules profile.yaml so the
         // fake-ip-filter and nameserver-policy layers can reference them.
+        // They are pure-domain sets, so the mihomo family gets the binary
+        // `.mrs` (smaller download, trie lookup on the DNS hot path).
         for (const dnsOnly of ['fakeip-filter', 'fakeip-filter-cdn', 'trackers', 'trackers-cdn']) {
-            assert.ok(personalConfig['rule-providers'][dnsOnly], `personal preset should register ${dnsOnly}`)
-            assert.equal(personalConfig['rule-providers'][dnsOnly].behavior, 'classical')
-            assert.equal(personalConfig['rule-providers'][dnsOnly].format, 'text')
+            const provider = personalConfig['rule-providers'][dnsOnly]
+            assert.ok(provider, `personal preset should register ${dnsOnly}`)
+            assert.equal(provider.behavior, 'domain')
+            assert.equal(provider.format, 'mrs')
+            assert.match(provider.url, /\.mrs$/, `${dnsOnly} should point at the binary rule-set`)
+            assert.match(provider.path, /\.mrs$/)
         }
+        // networktest is pure-domain as well, so it uses the binary too.
+        for (const binary of ['networktest', 'networktest-cdn', 'microsoft', 'microsoft-cdn']) {
+            const provider = personalConfig['rule-providers'][binary]
+            assert.ok(provider, `personal preset should register ${binary}`)
+            assert.equal(provider.behavior, 'domain')
+            assert.equal(provider.format, 'mrs')
+            assert.match(provider.url, /\.mrs$/)
+        }
+        // Mixed rule-sets (IP / keyword / process rules) have no .mrs
+        // counterpart and keep the classical text format.
+        for (const mixed of ['ads', 'ads-cdn', 'cnip', 'cnip-cdn', 'telegram', 'telegram-cdn']) {
+            const provider = personalConfig['rule-providers'][mixed]
+            assert.equal(provider.behavior, 'classical')
+            assert.equal(provider.format, 'text')
+            assert.match(provider.url, /\.list$/)
+        }
+        // A custom preset may reuse the same provider name for a different
+        // file: only the personal-rules `.list` artefacts are switched.
+        const customProviderPreset = {
+            ...JSON.parse(JSON.stringify(personalConfig)),
+            'rule-providers': {
+                microsoft: {
+                    type: 'http',
+                    behavior: 'classical',
+                    format: 'yaml',
+                    interval: 86400,
+                    path: './ruleset/custom-microsoft.yaml',
+                    url: 'https://example.com/custom-microsoft.yaml'
+                }
+            }
+        }
+        assert.equal(customProviderPreset['rule-providers'].microsoft.format, 'yaml')
         assert.equal(personalConfig.sniffer.enable, true, 'mihomo + personal should emit sniffer')
         assert.deepEqual(personalConfig.dns['fake-ip-filter'], [
             'rule-set:fakeip-filter',
@@ -606,6 +664,7 @@ async function main() {
         const customShadowrocketRules = shadowrocketCustom.body.split('[Rule]\n')[1].split('\n\n[URL Rewrite]')[0].split('\n')
         assert.deepEqual(customShadowrocketRules, [
             'RULE-SET,https://example.com/custom.list,PROXY',
+            'RULE-SET,https://example.com/custom-microsoft.yaml,PROXY',
             'DOMAIN-SUFFIX,example.com,SS Only',
             'FINAL,PROXY'
         ])

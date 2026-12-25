@@ -198,7 +198,81 @@ Stash / 经典 Clash 走 `clashLegacyDnsConfig()`：保守的 fake-ip + `fallbac
 - Telegram 跳过嗅探不影响其分流：`personal-rules/dist/rules/telegram.list` 含 35 条 `IP-CIDR` / `IP-CIDR6` / `IP-ASN`（含 `149.154.160.0/20`、`91.105.192.0/23`、`185.76.151.0/24` 等本次加入 `skip-dst-address` 的网段），因此直连 Telegram DC IP 的连接仍能命中 `RULE-SET,telegram`。
 - 兼容性提示：`skip-dst-address` 是较新的 mihomo 字段。若路由器上的内核偏旧而报未知字段，删掉该段即可，其余修正不受影响；`override-destination` 改回 `true` 也只需一行（它只影响纯 IP 连接是否改写目的地址）。
 
-## 7. 证据分级
+## 7. 规则集格式与开销
+
+### 7.1 personal-rules 发布的格式
+
+| 文件 | 行为 / 格式 | 范围 | 18 个预设集合计体积 |
+| --- | --- | --- | --- |
+| `<name>.list` | classical / text | 全部 21 集 | 13.40 MB |
+| `<name>.yaml` | classical / yaml | 全部 21 集 | 15.45 MB（比 text 大 15%） |
+| `<name>.mrs` | domain / mrs | 仅纯域名集：`cn-lite`、`fakeip-filter`、`microsoft`、`networktest`、`trackers` | 这 5 集合计 29.8 KB |
+| `<name>.json` | sing-box / source | 全部 21 集 | 11.63 MB |
+| `<name>.srs` | sing-box / binary | 全部 21 集 | 2.80 MB |
+
+mihomo 的 `format` 只有 `yaml` / `text` / `mrs` 三种，且 `mrs` 目前只支持 `domain` / `ipcidr` 两种行为（[官方文档](https://wiki.metacubex.one/config/rule-providers/)）。`.json` / `.srs` 是 sing-box 的格式，Clash 侧不可用。
+
+### 7.2 mihomo 内的实测（同一规则集，只换编码；每组 2 个 provider，取 3 次中位）
+
+| 规则集 | text | yaml | mrs |
+| --- | --- | --- | --- |
+| 基线（不挂规则集） | 工作集 38.5 MB / 私有 67.9 MB / CPU 0.1 s | 同左 | 同左 |
+| `cn`（11.5 万域名 + IP / 关键词） | 68.1 MB / 97.3 MB / 0.1 s | 72.6 MB / 101.4 MB / **1.6 s** | 混合集，无 `.mrs` |
+| `ads`（25.7 万条） | 124.1 MB / 154.3 MB / 0.3 s | 116.2 MB / 145.8 MB / **3.1 s** | 混合集，无 `.mrs` |
+| `networktest` | 39.0 MB / 68.8 MB / 0.1 s | 41.2 MB / 70.8 MB / 0.1 s | 39.1 MB / 69.0 MB / 0.1 s |
+| `fakeip-filter` | 39.4 MB / 69.2 MB / 0.1 s | 40.6 MB / 70.2 MB / 0.1 s | 39.1 MB / 68.4 MB / 0.1 s |
+
+结论：
+
+- **`.yaml` 是最差选择**：体积比 `.list` 大 15%、解析 CPU 约为 text 的 10 倍、内存还略高。只在需要 YAML 语法时才值得用。
+- **`.mrs` 在可用时最优**：体积最小、解析最快；匹配方式也完全不同（见 7.4 的源码依据）。
+- **text（classical）是混合集的唯一选择**，并且不比 yaml 差。
+
+### 7.3 本项目采用的方式
+
+mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash`）把 4 个纯域名集切成二进制 `.mrs`（`behavior: domain`、`format: mrs`、URL 换成同名 `.mrs`）：
+
+| 规则集 | text | mrs | 体积变化 |
+| --- | --- | --- | --- |
+| `fakeip-filter` | 17.9 KB | 5.6 KB | -69% |
+| `networktest` | 55.0 KB | 15.6 KB | -72% |
+| `microsoft` | 21.1 KB | 6.9 KB | -67% |
+| `trackers` | 4.2 KB | 1.7 KB | -60% |
+
+其余 14 个集合含 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` / `DOMAIN-KEYWORD` / `PROCESS-NAME`，没有 `.mrs` 对应物，保持 classical text。Shadowrocket 仍读 `.list`、sing-box 仍读 `.srs`、Stash 与经典 Clash 保持 classical text。
+
+同配置 A/B（36 个 provider，旧方案全 text vs 新方案 4 集用 `.mrs`，各 3 次取中位）：工作集 197.2 MB → 185.3 MB，私有内存 227.4 MB → 215.6 MB，启动 130 ms → 115 ms。**内存差约 6%，落在单次波动区间（145~197 MB）内**，即 MRS 的主要收益是下载体积与匹配方式，而不是总内存——后者被 `ads` / `cn` 这两个混合集的大头占住了。
+
+### 7.4 为什么 `.mrs` 的匹配更省（mihomo 源码依据）
+
+| 行为 | 源码 | 匹配方式 |
+| --- | --- | --- |
+| `domain`（MRS） | `rules/provider/domain_strategy.go` | `domainStrategy` 持有 `*trie.DomainSet`，匹配是 `d.domainSet.Has(domain)` —— **一次集合查找** |
+| `classical`（text / yaml） | `rules/provider/classical_strategy.go` | `classicalStrategy` 持有 `[]C.Rule`，匹配是 `for _, rule := range c.rules { rule.Match(...) }` —— **逐条线性扫描** |
+
+`fakeip-filter` 有 546 条域名、`trackers` 115 条，这两个规则集在 fake-ip 模式下**每次 DNS 查询都要过一遍**；用 classical 时每次查询最多要跑 546 次规则判断，用 MRS 则是一次集合查找。这才是选 MRS 的主要理由，内存与总解析耗时的差异落在噪声内。
+
+### 7.5 上游更新与后续可做的事
+
+上游 [DustinWin/ruleset_geodata](https://github.com/DustinWin/ruleset_geodata/releases/tag/mihomo-ruleset) 现在同时发布 `.list` 与 `.mrs`（`cn.list` 1.58 MB → `cn.mrs` 519 KB，`ads.list` 2.21 MB → `ads.mrs` 894 KB）。它能整集转 MRS，是因为它的 `cn` / `ads` 列表是**纯域名**（0 条 IP 规则）；而 personal-rules 的同名集合是多源合并结果，含 IP / 关键词 / 进程规则。
+
+personal-rules 侧可以按「拆成 domain + ipcidr 两份 MRS」继续压缩，实测（本机 `mihomo convert-ruleset`）：
+
+| 规则集 | 当前 `.list` | 拆分后 | 体积变化 |
+| --- | --- | --- | --- |
+| `cn` | 3.21 MB | domain `.mrs` 1.15 MB（+ 另出 ipcidr `.mrs`） | -64% |
+| `ads` | 9.17 MB | domain `.mrs` 3.86 MB（+ 另出 ipcidr `.mrs`） | -58% |
+| `proxy` | 230 KB | domain `.mrs` 106 KB | -54% |
+| `media` | 73 KB | domain `.mrs` 26 KB | -64% |
+| `cnip` | 517 KB | ipcidr `.mrs` 44 KB（**仅 16,301 条 IP-CIDR**） | 该子集 -91%；另有 5,076 条 `IP-ASN` 未展开，完整收益待 personal-rules 用 `asn-prefixes.json` 展开后重测 |
+
+转换要点（实测结论）：
+
+- `mihomo convert-ruleset domain text <list> <out.mrs>` 会**跳过 IP 规则但保留 `DOMAIN-KEYWORD`**（导出可见 `domain-keyword,keyword`）。
+- `ipcidr` 行为要求源文件是**裸 CIDR**（每行一个网段），不能带 `IP-CIDR,` 前缀，否则报 `invalid Ipcidr`；`IP-ASN` 需要先用 `config/asn-prefixes.json` 展开。
+- 客户端侧对应要挂两个 provider（domain 一个、ipcidr 一个）并写两条 `RULE-SET` 规则。
+
+## 8. 证据分级
 
 | 家族 | 证据来源 | 级别 |
 | --- | --- | --- |
@@ -216,11 +290,12 @@ Stash / 经典 Clash 走 `clashLegacyDnsConfig()`：保守的 fake-ip + `fallbac
 - sing-box 生成的配置已用官方 `sing-box check`（v1.14.11）校验通过，但**没有在真实客户端里跑过**。
 - mihomo 系生成的 YAML 已通过 mihomo 内核 `-t` 校验（含 `personal` 模板），并已在本机用真实 mihomo 进程验证 DNS 分层行为（fake-IP、国内 DNS、`+.local`），详见 6.4；**代理出口下的逐域名分流仍未在路由器真机上验证**。
 
-## 8. 已知限制与待办
+## 9. 已知限制与待办
 
 - **Surge 的 TUIC v5**：Surge 只支持 TUIC v4（token），v5 节点会被跳过。是否可以用别的字段表达 v5，待拿到官方手册后确认。
 - **Shadowrocket 的 SSR 本地语法**：官方文档的 `[Proxy]` 本地语法没有 SSR；分享链接模式包含 SSR，CONF 模板模式跳过并上报。等官方补上本地语法后再补齐。
 - **经典 Clash 的规则模板**：`personal` 预设的 32 条 `RULE-SET` 与 1 条逻辑规则在 `clash` 上被丢弃，目前只写进 `# Degraded:` 计数，没有等价的内联替代。
 - **sing-box 的 `OR` / `NOT` 规则**：sing-box 1.11 移除了逻辑字段，这两类规则无法表达，只能丢弃并上报。
 - **参考模板的逐服务 DNS 策略未落地**：`nameserver-policy` 的 per-service 策略需要 personal-rules 补齐 `geolocation-cn`、`nvidia_cn`、`synology`、`netflix`、`tiktok`、`twitter`、`meta`、`cryptocurrency`、`github`、`douyin`、`connectcheck`、`googlefcm` 等规则集；当前策略从预设自身的 `rules` 推导（详见 6.3）。
+- **`.mrs` 规则集清单是写死的**：`CLASH_MRS_RULESETS`（`fakeip-filter` / `trackers` / `networktest` / `microsoft`）对应 personal-rules 当前发布的 4 个纯域名 `.mrs`。若上游哪天不再发布某个 `.mrs`，对应 URL 会 404、该规则集加载失败；届时把清单里的名字去掉即可退回 classical text。切换条件还要求 URL 以 `.list` 结尾，因此自定义模板里同名但指向别的文件的 provider 不会被误改。
 - **各客户端真机验证**：Surge / Surfboard / Quantumult X / Loon / Shadowrocket / sing-box 系客户端都还没在真机上跑过完整配置，后续应逐个客户端导入验证。

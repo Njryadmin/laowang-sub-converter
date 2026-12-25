@@ -86,14 +86,15 @@ function convertToClash(nodes, options, target, report) {
     const proxyGroups = applied.proxyGroups
     const sniffer = clashSnifferConfig(target)
     const hosts = clashHostsConfig(target)
+    const providers = clashMihomoRuleProviders(target, ruleProviders)
     const config = {
         ...(hosts ? { hosts } : {}),
         ...(sniffer ? { sniffer } : {}),
-        dns: clashDnsConfig(target, rules, ruleProviders, proxyGroups),
+        dns: clashDnsConfig(target, rules, providers, proxyGroups),
         proxies,
         'proxy-groups': proxyGroups
     }
-    if (ruleProviders) config['rule-providers'] = ruleProviders
+    if (providers) config['rule-providers'] = providers
     config.rules = rules
 
     return [
@@ -292,6 +293,39 @@ function clashNameserverPolicy(rules, providers, groups) {
         }
     }
     return policy
+}
+
+// personal-rules publishes a binary `.mrs` (domain behaviour) next to the
+// classical text for the pure-domain rule-sets. mihomo parses the binary
+// directly: the download is about three times smaller, the load is cheaper
+// and the lookup is a trie hit instead of a classical rule scan. That matters
+// most for the DNS-only sets, because `fake-ip-filter` is consulted on every
+// single query. Mixed rule-sets (IP / keyword / process rules) have no
+// `.mrs` counterpart and keep the classical text format.
+const CLASH_MRS_RULESETS = new Set(['fakeip-filter', 'trackers', 'networktest', 'microsoft'])
+
+// Switch the pure-domain rule-sets to the binary `.mrs` for the mihomo family
+// only. The other clients keep the classical text: Shadowrocket reads the
+// `.list` URLs and sing-box reads the `.srs` binaries.
+function clashMihomoRuleProviders(target, ruleProviders) {
+    if (!ruleProviders || !CLASH_MIHOMO_TARGETS.has(target)) return ruleProviders
+    const out = {}
+    for (const [name, provider] of Object.entries(ruleProviders)) {
+        const base = name.replace(/-cdn$/, '')
+        // Only the personal-rules `.list` artefacts have a `.mrs` counterpart.
+        // A custom preset may use the same provider name for a different file,
+        // so anything that is not a personal-rules `.list` is left untouched.
+        const isPersonalList = typeof provider.url === 'string' && /\.list$/i.test(provider.url)
+        if (!CLASH_MRS_RULESETS.has(base) || !isPersonalList) {
+            out[name] = provider
+            continue
+        }
+        const mrs = { ...provider, behavior: 'domain', format: 'mrs' }
+        if (typeof provider.path === 'string') mrs.path = provider.path.replace(/\.list$/, '.mrs')
+        mrs.url = provider.url.replace(/\.list$/i, '.mrs')
+        out[name] = mrs
+    }
+    return out
 }
 
 function clashDnsConfig(target, rules, ruleProviders, proxyGroups) {
