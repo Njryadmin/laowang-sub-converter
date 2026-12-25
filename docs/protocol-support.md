@@ -230,7 +230,9 @@ mihomo 的 `format` 只有 `yaml` / `text` / `mrs` 三种，且 `mrs` 目前只�
 
 ### 7.3 本项目采用的方式
 
-mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash`）把 4 个纯域名集切成二进制 `.mrs`（`behavior: domain`、`format: mrs`、URL 换成同名 `.mrs`）：
+mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `flclash`）分两类处理规则集。
+
+**纯域名集**（4 个）切成二进制 `.mrs`（`behavior: domain`、`format: mrs`、URL 换成同名 `.mrs`）：
 
 | 规则集 | text | mrs | 体积变化 |
 | --- | --- | --- | --- |
@@ -239,9 +241,37 @@ mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `fl
 | `microsoft` | 21.1 KB | 6.9 KB | -67% |
 | `trackers` | 4.2 KB | 1.7 KB | -60% |
 
-其余 14 个集合含 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` / `DOMAIN-KEYWORD` / `PROCESS-NAME`，没有 `.mrs` 对应物，保持 classical text。Shadowrocket 仍读 `.list`、sing-box 仍读 `.srs`、Stash 与经典 Clash 保持 classical text。
+**混合集**（域名 + 网段 + 关键词 / 进程规则）用 personal-rules 新发布的拆分产物 `dist/rules/parts/`：域名部分一份 `domain` 行为 MRS，网段按「匹配前解析 / 永不解析」拆成两份 `ipcidr` 行为 MRS，其余条目留在 classical 文本。几个 part 用**同一个 target**，所以「命中整集」与「命中任一 part」的路由结果一致：
 
-同配置 A/B（36 个 provider，旧方案全 text vs 新方案 4 集用 `.mrs`，各 3 次取中位）：工作集 197.2 MB → 185.3 MB，私有内存 227.4 MB → 215.6 MB，启动 130 ms → 115 ms。**内存差约 6%，落在单次波动区间（145~197 MB）内**，即 MRS 的主要收益是下载体积与匹配方式，而不是总内存——后者被 `ads` / `cn` 这两个混合集的大头占住了。
+| 规则集 | classical `.list` | 拆分后合计 | 体积变化 |
+| --- | --- | --- | --- |
+| `ads` | 9.17 MB | 2.38 MB | -74% |
+| `cn` | 3.21 MB | 567 KB | -82% |
+| `proxy` | 230 KB | 60 KB | -74% |
+| `media` | 73 KB | 16.9 KB | -77% |
+| `cnip` | 517 KB | 119 KB | -77% |
+
+拆分产物的语义对应（**实测确认**，详见 7.5）：
+
+| part | 行为 | 来源条目 | 生成的 RULE-SET |
+| --- | --- | --- | --- |
+| `<name>.domain.mrs` | `domain` | `DOMAIN,x` → `x`；`DOMAIN-SUFFIX,x` → `+.x` | `RULE-SET,<name>-domain,<target>` |
+| `<name>.ipcidr.mrs` | `ipcidr` | 不带 `no-resolve` 的 `IP-CIDR` / `IP-CIDR6` | `RULE-SET,<name>-ipcidr,<target>` |
+| `<name>.ipcidr-nr.mrs` | `ipcidr` | 带 `no-resolve` 的 `IP-CIDR` / `IP-CIDR6` | `RULE-SET,<name>-ipcidr-nr,<target>,no-resolve` |
+| `<name>.rest.list` | `classical` | `DOMAIN-KEYWORD` / `IP-ASN` / `PROCESS-NAME` / `GEOIP` 与 MRS 不接受的域名 | `RULE-SET,<name>-rest,<target>` |
+
+Shadowrocket 仍读 `.list`、sing-box 仍读 `.srs`、Stash 与经典 Clash 保持 classical text。
+
+同配置 A/B（整份 `personal` 预设的 mihomo 配置，两组各跑 5 次取中位；唯一变量是「拆分的 5 个集合用二进制」还是「整集 classical 文本」）：
+
+| 方案 | 工作集 | 私有内存 | 启动 | 载入 CPU |
+| --- | --- | --- | --- | --- |
+| 整集 classical（拆分前） | 113.8 MB | 145.8 MB | 115 ms | 0.62 s |
+| 拆分产物（拆分后） | **67.6 MB** | **100.4 MB** | 115 ms | 1.00 s |
+
+即内存降约 31%（工作集 -41%），启动时间不变，代价是载入 CPU 多约 0.4 s——MRS 的 domain 集合是 succinct trie，构建它比逐条解析等量的 classical 文本更费 CPU（隔离测量 `ads` 单集：MRS +0.84 s vs classical +0.11 s）。
+
+⚠️ **单次测量波动很大**：同一份配置的 5 次运行里工作集落在 98~119 MB（classical）与 65~78 MB（拆分）之间，3 次取中位会得出相反结论；比较必须多次取中位。
 
 ### 7.4 为什么 `.mrs` 的匹配更省（mihomo 源码依据）
 
@@ -249,6 +279,9 @@ mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `fl
 | --- | --- | --- |
 | `domain`（MRS） | `rules/provider/domain_strategy.go` | `domainStrategy` 持有 `*trie.DomainSet`，匹配是 `d.domainSet.Has(domain)` —— **一次集合查找** |
 | `classical`（text / yaml） | `rules/provider/classical_strategy.go` | `classicalStrategy` 持有 `[]C.Rule`，匹配是 `for _, rule := range c.rules { rule.Match(...) }` —— **逐条线性扫描** |
+| `ipcidr`（MRS） | `rules/provider/ipcidr_strategy.go` | 匹配前**无条件**调用 `helper.ResolveIP()` 解析目的 IP，再做网段包含判断 |
+
+`ipcidr` 的这一条决定了拆分必须区分两种网段：`rules/provider/rule_set.go` 里只有当 RULE-SET 带 `no-resolve` 时才会把 `helper.ResolveIP` 置空，因此 classical 的 `IP-CIDR,…,no-resolve` 规则必须单独成一份并配 `no-resolve` 的 RULE-SET，否则语义从「只看已知 IP」变成「解析后比对」。
 
 `fakeip-filter` 有 546 条域名、`trackers` 115 条，这两个规则集在 fake-ip 模式下**每次 DNS 查询都要过一遍**；用 classical 时每次查询最多要跑 546 次规则判断，用 MRS 则是一次集合查找。这才是选 MRS 的主要理由，内存与总解析耗时的差异落在噪声内。
 
@@ -256,21 +289,17 @@ mihomo 系目标（`clashmeta` / `mihomo` / `clashverge` / `clashnyanpasu` / `fl
 
 上游 [DustinWin/ruleset_geodata](https://github.com/DustinWin/ruleset_geodata/releases/tag/mihomo-ruleset) 现在同时发布 `.list` 与 `.mrs`（`cn.list` 1.58 MB → `cn.mrs` 519 KB，`ads.list` 2.21 MB → `ads.mrs` 894 KB）。它能整集转 MRS，是因为它的 `cn` / `ads` 列表是**纯域名**（0 条 IP 规则）；而 personal-rules 的同名集合是多源合并结果，含 IP / 关键词 / 进程规则。
 
-personal-rules 侧可以按「拆成 domain + ipcidr 两份 MRS」继续压缩，实测（本机 `mihomo convert-ruleset`）：
+personal-rules 侧已经按「拆成 domain / ipcidr / ipcidr-nr / rest」发布拆分产物（`dist/rules/parts/`），本项目在 mihomo 系目标上引用它们。
 
-| 规则集 | 当前 `.list` | 拆分后 | 体积变化 |
-| --- | --- | --- | --- |
-| `cn` | 3.21 MB | domain `.mrs` 1.15 MB（+ 另出 ipcidr `.mrs`） | -64% |
-| `ads` | 9.17 MB | domain `.mrs` 3.86 MB（+ 另出 ipcidr `.mrs`） | -58% |
-| `proxy` | 230 KB | domain `.mrs` 106 KB | -54% |
-| `media` | 73 KB | domain `.mrs` 26 KB | -64% |
-| `cnip` | 517 KB | ipcidr `.mrs` 44 KB（**仅 16,301 条 IP-CIDR**） | 该子集 -91%；另有 5,076 条 `IP-ASN` 未展开，完整收益待 personal-rules 用 `asn-prefixes.json` 展开后重测 |
+### 7.5 拆分产物的转换要点（实测结论，含一个会静默失效的坑）
 
-转换要点（实测结论）：
-
-- `mihomo convert-ruleset domain text <list> <out.mrs>` 会**跳过 IP 规则但保留 `DOMAIN-KEYWORD`**（导出可见 `domain-keyword,keyword`）。
-- `ipcidr` 行为要求源文件是**裸 CIDR**（每行一个网段），不能带 `IP-CIDR,` 前缀，否则报 `invalid Ipcidr`；`IP-ASN` 需要先用 `config/asn-prefixes.json` 展开。
-- 客户端侧对应要挂两个 provider（domain 一个、ipcidr 一个）并写两条 `RULE-SET` 规则。
+- ⚠️ **`mihomo convert-ruleset domain text` 不会解析 classical 语法**：`DOMAIN-SUFFIX,x` / `DOMAIN,x` / `DOMAIN-KEYWORD,k` 会被**当成字面域名**存进 MRS（导出回来原样还是 `domain-suffix,x`），规则集因此匹配不到任何真实域名。domain 行为的文本语法只有两种键：精确域 `x` 与后缀域 `+.x`——`DOMAIN-SUFFIX,x` 必须写成 `+.x`（等价于 classical 的「x 本身 + 所有子域」），`DOMAIN,x` 写成 `x`。
+- **`DOMAIN-KEYWORD` 没有 MRS 对应物**：MRS 的 domain 集合只有精确域与后缀域两类键，子串匹配无法表达，只能留在 classical 部分。
+- **`ipcidr` 行为要求源文件是裸 CIDR**（每行一个网段），不能带 `IP-CIDR,` 前缀，否则报 `invalid Ipcidr`；`IP-ASN` 需要先用 `config/asn-prefixes.json` 展开。
+- ⚠️ **`ipcidr` 行为默认会解析目的 IP**：mihomo 的 `ipcidrStrategy.Match()` 无条件调用 `helper.ResolveIP()`，只有 RULE-SET 带 `no-resolve` 时才置空（`rules/provider/rule_set.go`）。所以 classical 的 `IP-CIDR,…,no-resolve` 必须单独成一份并配 `no-resolve` 的 RULE-SET，否则语义会从「只看已知 IP」变成「解析后比对」。
+- **非法域名会让转换器直接 panic**：`mihomo convert-ruleset` 遇到结尾带点、空标签、通配符位置不对的域名会崩（`ValidAndSplitDomain` 拒绝）。`DOMAIN-SUFFIX,a*.x.com` 这类条目必须提前挡掉、退回 classical。
+- **条目数必须守恒**：四个 part 的条目数之和恒等于 `.list` 的条目数；表达不了的条目退回 `rest.list`，不静默丢弃。生成侧用「mihomo 导出回读 + 集合比对」自检（`make_formats.py --check`）。
+- **`DumpMrs` 会把精确域与后缀域合并**：同一个 `x` 同时有 `DOMAIN,x` 与 `DOMAIN-SUFFIX,x` 时，导出只剩一条 `+.x`（语义仍是两者的并集），所以比对要按「覆盖」而不是「集合相等」。
 
 ## 8. 证据分级
 
@@ -298,4 +327,5 @@ personal-rules 侧可以按「拆成 domain + ipcidr 两份 MRS」继续压缩�
 - **sing-box 的 `OR` / `NOT` 规则**：sing-box 1.11 移除了逻辑字段，这两类规则无法表达，只能丢弃并上报。
 - **参考模板的逐服务 DNS 策略未落地**：`nameserver-policy` 的 per-service 策略需要 personal-rules 补齐 `geolocation-cn`、`nvidia_cn`、`synology`、`netflix`、`tiktok`、`twitter`、`meta`、`cryptocurrency`、`github`、`douyin`、`connectcheck`、`googlefcm` 等规则集；当前策略从预设自身的 `rules` 推导（详见 6.3）。
 - **`.mrs` 规则集清单是写死的**：`CLASH_MRS_RULESETS`（`fakeip-filter` / `trackers` / `networktest` / `microsoft`）对应 personal-rules 当前发布的 4 个纯域名 `.mrs`。若上游哪天不再发布某个 `.mrs`，对应 URL 会 404、该规则集加载失败；届时把清单里的名字去掉即可退回 classical text。切换条件还要求 URL 以 `.list` 结尾，因此自定义模板里同名但指向别的文件的 provider 不会被误改。
+- **拆分产物依赖上游的 `dist/rules/parts/`**：预设里的 `clashRuleSets` 由 `scripts/build-personal-preset.mjs` 在 personal-rules 检出目录里探测 `parts/*.mrs` 是否存在后写入；上游没发布对应 part 时，转换器会退回整集 classical provider（不会生成指向 404 的 URL）。上游改了 part 的命名或行为，需要重跑该脚本重新生成 `server/presets/personal.json`。
 - **各客户端真机验证**：Surge / Surfboard / Quantumult X / Loon / Shadowrocket / sing-box 系客户端都还没在真机上跑过完整配置，后续应逐个客户端导入验证。

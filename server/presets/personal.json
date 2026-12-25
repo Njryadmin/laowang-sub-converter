@@ -612,7 +612,124 @@
         "DST-PORT,81-442,🔌 NonstandardPort",
         "DST-PORT,444-65535,🔌 NonstandardPort",
         "MATCH,🚀 Proxies"
-      ]
+      ],
+      "clashRuleSets": {
+        "ads": {
+          "parts": [
+            {
+              "name": "domain",
+              "behavior": "domain",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr-nr",
+              "behavior": "ipcidr",
+              "format": "mrs",
+              "params": [
+                "no-resolve"
+              ]
+            },
+            {
+              "name": "rest",
+              "behavior": "classical",
+              "format": "text"
+            }
+          ]
+        },
+        "media": {
+          "parts": [
+            {
+              "name": "domain",
+              "behavior": "domain",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr",
+              "behavior": "ipcidr",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr-nr",
+              "behavior": "ipcidr",
+              "format": "mrs",
+              "params": [
+                "no-resolve"
+              ]
+            },
+            {
+              "name": "rest",
+              "behavior": "classical",
+              "format": "text"
+            }
+          ]
+        },
+        "cn": {
+          "parts": [
+            {
+              "name": "domain",
+              "behavior": "domain",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr-nr",
+              "behavior": "ipcidr",
+              "format": "mrs",
+              "params": [
+                "no-resolve"
+              ]
+            },
+            {
+              "name": "rest",
+              "behavior": "classical",
+              "format": "text"
+            }
+          ]
+        },
+        "proxy": {
+          "parts": [
+            {
+              "name": "domain",
+              "behavior": "domain",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr-nr",
+              "behavior": "ipcidr",
+              "format": "mrs",
+              "params": [
+                "no-resolve"
+              ]
+            },
+            {
+              "name": "rest",
+              "behavior": "classical",
+              "format": "text"
+            }
+          ]
+        },
+        "cnip": {
+          "parts": [
+            {
+              "name": "ipcidr",
+              "behavior": "ipcidr",
+              "format": "mrs"
+            },
+            {
+              "name": "ipcidr-nr",
+              "behavior": "ipcidr",
+              "format": "mrs",
+              "params": [
+                "no-resolve"
+              ]
+            },
+            {
+              "name": "rest",
+              "behavior": "classical",
+              "format": "text"
+            }
+          ]
+        }
+      }
     }
   }
 }

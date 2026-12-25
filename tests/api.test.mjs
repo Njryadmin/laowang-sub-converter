@@ -251,14 +251,17 @@ async function main() {
         assert.deepEqual(clashDns['direct-nameserver'], domesticDns)
         assert.equal(clashDns['direct-nameserver-follow-policy'], true)
         // The personal preset routes its China / ad / adult rule-sets through
-        // DIRECT or REJECT, so the policy layer mirrors exactly those.
+        // DIRECT or REJECT, so the policy layer mirrors exactly those. The
+        // mixed rule-sets are split into parts, so the policy references the
+        // domain part and the classical rest part; the ipcidr parts hold
+        // addresses only and cannot take part in a domain based policy.
         const directRuleSets = [
             'private', 'private-cdn',
-            'ads', 'ads-cdn',
+            'ads-domain', 'ads-rest', 'ads-cdn-domain', 'ads-cdn-rest',
             'adult', 'adult-cdn',
             'networktest', 'networktest-cdn',
-            'cn', 'cn-cdn',
-            'cnip', 'cnip-cdn'
+            'cn-domain', 'cn-rest', 'cn-cdn-domain', 'cn-cdn-rest',
+            'cnip-rest', 'cnip-cdn-rest'
         ]
         assert.deepEqual(
             Object.keys(clashDns['nameserver-policy']),
@@ -414,9 +417,63 @@ async function main() {
         )
         assert.equal(personalConvert.status, 200, personalConvert.body)
         const personalConfig = yaml.load(personalConvert.body.replace(/^#.*\n/gm, ''))
-        assert.equal(personalConfig['rule-providers'].cn.format, 'text')
-        assert.equal(personalConfig['rule-providers'].cn.behavior, 'classical')
-        assert.equal(personalConfig['rule-providers']['cn-cdn'].behavior, 'classical')
+        // The mixed rule-sets are served from the split parts of personal-rules:
+        // the domains as a binary domain set, the ranges as two ipcidr binaries
+        // (resolved / never resolved) and everything else as classical text.
+        // The classical `.list` provider is gone, so mihomo does not download
+        // the big text file next to the small parts.
+        assert.equal(personalConfig['rule-providers'].cn, undefined, 'the classical cn provider is replaced by its parts')
+        assert.equal(personalConfig['rule-providers']['cn-cdn'], undefined, 'the classical cn-cdn provider is replaced by its parts')
+        const cnParts = {
+            'cn-domain': { behavior: 'domain', format: 'mrs', file: 'cn.domain.mrs' },
+            'cn-ipcidr-nr': { behavior: 'ipcidr', format: 'mrs', file: 'cn.ipcidr-nr.mrs' },
+            'cn-rest': { behavior: 'classical', format: 'text', file: 'cn.rest.list' }
+        }
+        for (const [name, expected] of Object.entries(cnParts)) {
+            const provider = personalConfig['rule-providers'][name]
+            assert.ok(provider, `personal preset should register ${name}`)
+            assert.equal(provider.behavior, expected.behavior, `${name} behaviour`)
+            assert.equal(provider.format, expected.format, `${name} format`)
+            assert.match(provider.url, new RegExp(`/parts/${expected.file.replace(/\./g, '\\.')}$`), `${name} url`)
+            assert.match(provider.path, new RegExp(`/${name}\\.(?:mrs|list)$`), `${name} path`)
+        }
+        // cnip has ranges in both flavours: the resolved ones and the ones
+        // that must never trigger a DNS lookup.
+        for (const [name, behavior] of [['cnip-ipcidr', 'ipcidr'], ['cnip-ipcidr-nr', 'ipcidr'], ['cnip-rest', 'classical']]) {
+            const provider = personalConfig['rule-providers'][name]
+            assert.ok(provider, `personal preset should register ${name}`)
+            assert.equal(provider.behavior, behavior)
+            assert.equal(provider.format, name === 'cnip-rest' ? 'text' : 'mrs')
+        }
+        // Every part of a split rule-set keeps the target of the original
+        // rule, so the routing result does not change.
+        const splitTargets = { ads: 'REJECT', cn: 'DIRECT', cnip: 'DIRECT', media: '🎥 Streaming' }
+        const splitRules = personalConfig.rules.filter(rule => /^RULE-SET,(?:ads|cn|cnip|media)(?:-cdn)?-/.test(String(rule)))
+        assert.equal(splitRules.length, 26, 'the four split rule-sets expand into 26 parts')
+        for (const rule of splitRules) {
+            const [type, name, target, params] = String(rule).split(',')
+            assert.equal(type, 'RULE-SET')
+            assert.ok(personalConfig['rule-providers'][name], `split rule must reference a registered provider: ${rule}`)
+            const normalized = name.replace(/-cdn-/, '-')
+            const base = normalized.replace(/-(?:domain|ipcidr-nr|ipcidr|rest)$/, '')
+            assert.equal(target, splitTargets[base], `${rule} keeps the target of ${base}`)
+            const part = normalized.slice(base.length + 1)
+            if (part === 'ipcidr-nr') assert.equal(params, 'no-resolve', `${rule} must keep no-resolve`)
+            else assert.equal(params, undefined, `${rule} must not carry no-resolve`)
+        }
+        assert.ok(personalConfig.rules.includes('RULE-SET,cn-ipcidr-nr,DIRECT,no-resolve'))
+        assert.ok(personalConfig.rules.includes('RULE-SET,cn-domain,DIRECT'))
+        // The ipcidr parts carry addresses only, so they cannot take part in
+        // the domain based DNS policy.
+        assert.ok(!Object.keys(personalConfig.dns['nameserver-policy']).some(key => key.includes('ipcidr')))
+        // Small mixed rule-sets keep the classical text: splitting them would
+        // add providers without saving bytes.
+        for (const mixed of ['telegram', 'telegram-cdn']) {
+            const provider = personalConfig['rule-providers'][mixed]
+            assert.equal(provider.behavior, 'classical')
+            assert.equal(provider.format, 'text')
+            assert.match(provider.url, /\.list$/)
+        }
         // DNS-only rule-sets: mirrored from personal-rules profile.yaml so the
         // fake-ip-filter and nameserver-policy layers can reference them.
         // They are pure-domain sets, so the mihomo family gets the binary
@@ -436,14 +493,6 @@ async function main() {
             assert.equal(provider.behavior, 'domain')
             assert.equal(provider.format, 'mrs')
             assert.match(provider.url, /\.mrs$/)
-        }
-        // Mixed rule-sets (IP / keyword / process rules) have no .mrs
-        // counterpart and keep the classical text format.
-        for (const mixed of ['ads', 'ads-cdn', 'cnip', 'cnip-cdn', 'telegram', 'telegram-cdn']) {
-            const provider = personalConfig['rule-providers'][mixed]
-            assert.equal(provider.behavior, 'classical')
-            assert.equal(provider.format, 'text')
-            assert.match(provider.url, /\.list$/)
         }
         // A custom preset may reuse the same provider name for a different
         // file: only the personal-rules `.list` artefacts are switched.
@@ -483,6 +532,9 @@ async function main() {
         for (const rule of personalConfig.rules) {
             const [type, name, policy] = rule.split(',')
             if (type !== 'RULE-SET' || !['DIRECT', 'REJECT'].includes(policy)) continue
+            // The ipcidr parts hold addresses only, so they cannot take part in
+            // a domain based DNS policy.
+            if (personalConfig['rule-providers'][name].behavior === 'ipcidr') continue
             assert.ok(personalPolicy[`rule-set:${name}`], `RULE-SET,${name},${policy} should have a nameserver-policy entry`)
         }
         const personalGroupNames = personalConfig['proxy-groups'].map(group => group.name)
@@ -553,7 +605,10 @@ async function main() {
         assert.ok(!personalGroupNames.includes('🖐️ Manual'), 'Manual group was removed')
         assert.ok(!personalGroupNames.includes('🐟 Final'), 'Final was renamed to Proxies')
         for (const rule of personalConfig.rules) {
-            const policy = rule.split(',').pop().trim()
+            const tokens = rule.split(',').map(token => token.trim())
+            // A RULE-SET may carry a trailing `no-resolve` parameter; the
+            // policy is the token in front of it.
+            const policy = tokens[tokens.length - 1] === 'no-resolve' ? tokens[tokens.length - 2] : tokens[tokens.length - 1]
             if (rule.startsWith('AND,')) continue
             assert.ok(
                 ['DIRECT', 'REJECT'].includes(policy) || personalGroupNames.includes(policy),

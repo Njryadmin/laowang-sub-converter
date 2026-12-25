@@ -23,6 +23,18 @@ conversion reports.
 - `docs/protocol-support.md`: the support matrix for 21 targets x protocols x
   families, the sing-box rule-mapping table, the report format and the
   evidence grading per family.
+- Mixed rule-sets are now served from the split artefacts of
+  Njryadmin/personal-rules (`dist/rules/parts/`) for the mihomo family: the
+  domains become a `domain` behaviour MRS, the ranges are split into an
+  `ipcidr` MRS that resolves the destination before matching and one that
+  never resolves (the classical `IP-CIDR,…,no-resolve` entries, wired to a
+  `no-resolve` RULE-SET), and everything else stays classical text. Every
+  part carries the target of the original rule-set, so the routing result
+  does not change. The rule-sets a client downloads shrink from 14.8 MB to
+  3.6 MB (-76%); measured on the full `personal` config (5 runs, median),
+  the working set drops from 113.8 MB to 67.6 MB and the private memory from
+  145.8 MB to 100.4 MB, while loading the succinct tries costs about 0.4 s
+  more CPU.
 
 ### Changed
 

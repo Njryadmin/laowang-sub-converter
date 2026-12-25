@@ -72,6 +72,12 @@ const PRESET_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/
 const GROUP_TYPES = new Set(['select', 'url-test', 'fallback', 'load-balance', 'relay'])
 const AUTO_GROUP_TYPES = new Set(['url-test', 'fallback', 'load-balance'])
 const BUILTIN_POLICIES = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE'])
+// `mrs` is the binary rule-set format of the mihomo family; `text` is the
+// classical line format, `yaml` the classical payload list.
+const RULE_PROVIDER_FORMATS = ['text', 'yaml', 'mrs']
+const RULE_PROVIDER_EXTENSIONS = { text: 'list', yaml: 'yaml', mrs: 'mrs' }
+const RULE_PROVIDER_BEHAVIORS = ['classical', 'domain', 'ipcidr']
+const PART_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/i
 const BUILTIN_PRESET_DIR = path.join(__dirname, '../presets')
 const MAX_INLINE_RULES = 50000
 
@@ -124,8 +130,8 @@ function sanitizeRuleProviders(raw, label) {
             warn(`preset "${label}": skip rule-provider "${name}" (url must be http or https)`)
             continue
         }
-        const behavior = ['classical', 'domain', 'ipcidr'].includes(value.behavior) ? value.behavior : 'classical'
-        const format = ['text', 'yaml'].includes(value.format) ? value.format : 'yaml'
+        const behavior = RULE_PROVIDER_BEHAVIORS.includes(value.behavior) ? value.behavior : 'classical'
+        const format = RULE_PROVIDER_FORMATS.includes(value.format) ? value.format : 'yaml'
         const interval = Number(value.interval)
         const rawPath = typeof value.path === 'string' ? value.path.trim() : ''
         providers[name] = {
@@ -133,11 +139,71 @@ function sanitizeRuleProviders(raw, label) {
             behavior,
             format,
             interval: Number.isFinite(interval) && interval > 0 ? Math.floor(interval) : 86400,
-            path: rawPath.startsWith('./') ? rawPath : `./ruleset/${name}.${format === 'text' ? 'list' : 'yaml'}`,
+            path: rawPath.startsWith('./') ? rawPath : `./ruleset/${name}.${RULE_PROVIDER_EXTENSIONS[format]}`,
             url
         }
     }
     return Object.keys(providers).length ? providers : null
+}
+
+// Split rule-sets: a preset may declare that one of its rule-sets is also
+// published as several smaller artefacts (personal-rules splits its mixed
+// rule-sets into domain / ipcidr / ipcidr-nr / rest). The Clash converter
+// then registers one provider per part and keeps the original target, so the
+// routing result does not change.
+//
+//   "clashRuleSets": {
+//     "ads": { "parts": [
+//       { "name": "domain", "behavior": "domain", "format": "mrs" },
+//       { "name": "ipcidr-nr", "behavior": "ipcidr", "format": "mrs", "params": ["no-resolve"] },
+//       { "name": "rest", "behavior": "classical", "format": "text" }
+//     ] }
+//   }
+//
+// `params` are appended to the generated RULE-SET rule (mihomo reads
+// `no-resolve` there), so the ipcidr part keeps the "never resolve the
+// domain" semantics of the classical `IP-CIDR,…,no-resolve` rule.
+function sanitizeClashRuleSets(raw, label) {
+    if (raw === undefined || raw === null) return null
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+        warn(`preset "${label}": clashRuleSets must be an object, ignored`)
+        return null
+    }
+    const out = {}
+    for (const [name, value] of Object.entries(raw)) {
+        if (!PRESET_ID_PATTERN.test(name)) {
+            warn(`preset "${label}": skip clashRuleSets entry "${name}" (invalid name)`)
+            continue
+        }
+        if (!value || typeof value !== 'object' || !Array.isArray(value.parts)) {
+            warn(`preset "${label}": skip clashRuleSets entry "${name}" (parts must be an array)`)
+            continue
+        }
+        const parts = []
+        for (const part of value.parts) {
+            if (!part || typeof part !== 'object' || Array.isArray(part)) {
+                warn(`preset "${label}": skip invalid part of clashRuleSets entry "${name}"`)
+                continue
+            }
+            const partName = typeof part.name === 'string' ? part.name.trim() : ''
+            if (!PART_NAME_PATTERN.test(partName)) {
+                warn(`preset "${label}": skip part with invalid name "${partName}" in "${name}"`)
+                continue
+            }
+            if (!RULE_PROVIDER_BEHAVIORS.includes(part.behavior) || !RULE_PROVIDER_FORMATS.includes(part.format)) {
+                warn(`preset "${label}": skip part "${partName}" of "${name}" (unknown behavior/format)`)
+                continue
+            }
+            const params = Array.isArray(part.params)
+                ? part.params.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim())
+                : []
+            const entry = { name: partName, behavior: part.behavior, format: part.format }
+            if (params.length) entry.params = params
+            parts.push(entry)
+        }
+        if (parts.length) out[name] = { parts }
+    }
+    return Object.keys(out).length ? out : null
 }
 
 function extractRuleSetName(rule) {
@@ -214,6 +280,7 @@ function sanitizePreset(id, raw, source) {
 
     const ruleProviders = sanitizeRuleProviders(raw.ruleProviders, label)
     const providerNames = new Set(ruleProviders ? Object.keys(ruleProviders) : [])
+    const clashRuleSets = sanitizeClashRuleSets(raw.clashRuleSets, label)
     const allowedPolicies = new Set([...BUILTIN_POLICIES, ...groupNames])
     const rules = []
     for (const rule of raw.rules) {
@@ -251,6 +318,7 @@ function sanitizePreset(id, raw, source) {
         else warn(`preset "${label}": invalid nodeFilter regex, ignored`)
     }
     if (ruleProviders) preset.ruleProviders = ruleProviders
+    if (clashRuleSets) preset.clashRuleSets = clashRuleSets
     return preset
 }
 
@@ -433,6 +501,9 @@ export function applyRulePreset(nodeNames, presetId = DEFAULT_RULE_PRESET) {
     }
     if (preset.ruleProviders && Object.keys(preset.ruleProviders).length) {
         result.ruleProviders = preset.ruleProviders
+    }
+    if (preset.clashRuleSets && Object.keys(preset.clashRuleSets).length) {
+        result.clashRuleSets = preset.clashRuleSets
     }
     return result
 }

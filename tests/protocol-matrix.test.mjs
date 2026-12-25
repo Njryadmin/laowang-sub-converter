@@ -62,15 +62,18 @@ assert.equal(nodes.find(node => node.type === 'hysteria2').password, 'pass:word'
 assert.equal(nodes.find(node => node.type === 'anytls').password, 'pass:word')
 
 // The personal preset routes the China / ad / adult / private rule-sets
-// through DIRECT or REJECT, so the DNS policy layer mirrors them.
+// through DIRECT or REJECT, so the DNS policy layer mirrors them. The mixed
+// rule-sets are split into parts, so the DNS policy references the domain
+// part and the classical rest part; the ipcidr parts hold addresses only and
+// cannot take part in a domain based policy.
 const DOMESTIC_DNS = ['223.5.5.5', '119.29.29.29', 'https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query']
 const DIRECT_RULE_SETS = [
     'private', 'private-cdn',
-    'ads', 'ads-cdn',
+    'ads-domain', 'ads-rest', 'ads-cdn-domain', 'ads-cdn-rest',
     'adult', 'adult-cdn',
     'networktest', 'networktest-cdn',
-    'cn', 'cn-cdn',
-    'cnip', 'cnip-cdn'
+    'cn-domain', 'cn-rest', 'cn-cdn-domain', 'cn-cdn-rest',
+    'cnip-rest', 'cnip-cdn-rest'
 ]
 
 for (const target of TARGET_DEFINITIONS) {

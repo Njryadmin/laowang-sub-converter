@@ -86,6 +86,11 @@ function convertToClash(nodes, options, target, report) {
     const proxyGroups = applied.proxyGroups
     const sniffer = clashSnifferConfig(target)
     const hosts = clashHostsConfig(target)
+    // mihomo family: mixed rule-sets are served from the smaller binary
+    // parts of personal-rules instead of the classical `.list`.
+    const split = clashSplitRuleSets(target, rules, ruleProviders, applied.clashRuleSets)
+    rules = split.rules
+    ruleProviders = split.providers
     const providers = clashMihomoRuleProviders(target, ruleProviders)
     const config = {
         ...(hosts ? { hosts } : {}),
@@ -278,6 +283,9 @@ function clashNameserverPolicy(rules, providers, groups) {
             const name = (parts[1] || '').trim()
             const action = (parts[2] || '').trim()
             if (!name || !providers[name]) continue
+            // A provider with the ipcidr behaviour holds only addresses, so it
+            // cannot take part in a domain based DNS policy; mihomo rejects it.
+            if (providers[name].behavior === 'ipcidr') continue
             if (!isDirectAction(action)) continue
             policy[`rule-set:${name}`] = domestic
         }
@@ -326,6 +334,80 @@ function clashMihomoRuleProviders(target, ruleProviders) {
         out[name] = mrs
     }
     return out
+}
+
+// Split rule-sets for the mihomo family.
+//
+// personal-rules publishes every mixed rule-set (domains + IP ranges + keyword
+// / process rules) in three flavours next to the classical `.list`:
+//
+//   parts/<name>.domain.mrs     domains only            -> behaviour: domain
+//   parts/<name>.ipcidr.mrs     ranges, resolved first  -> behaviour: ipcidr
+//   parts/<name>.ipcidr-nr.mrs  ranges, never resolved  -> behaviour: ipcidr
+//   parts/<name>.rest.list      everything else         -> behaviour: classical
+//
+// mihomo reads the binaries directly: the download is far smaller and the
+// lookup is a trie hit instead of a linear scan over the classical rules.
+//
+// Every part is registered with the *same* target as the original rule-set,
+// so a split never changes where a matching connection ends up: the classical
+// rule matched "any entry of the set", the split matches "any entry of any
+// part" and sends it to the same policy.
+//
+// The two ipcidr flavours are not interchangeable: mihomo resolves the
+// destination before matching a provider unless the RULE-SET carries
+// `no-resolve`. The classical `IP-CIDR,…,no-resolve` rules therefore become
+// the `ipcidr-nr` part, whose RULE-SET keeps the `no-resolve` parameter.
+function clashSplitRuleSets(target, rules, ruleProviders, clashRuleSets) {
+    if (!ruleProviders || !clashRuleSets || !CLASH_MIHOMO_TARGETS.has(target)) {
+        return { rules, providers: ruleProviders }
+    }
+    const providers = {}
+    const splitRules = []
+    const replaced = new Set()
+    let changed = false
+    for (const rule of rules) {
+        const parts = String(rule).split(',')
+        if (parts[0].trim().toUpperCase() !== 'RULE-SET') {
+            splitRules.push(rule)
+            continue
+        }
+        const name = (parts[1] || '').trim()
+        const action = (parts[2] || '').trim()
+        const provider = ruleProviders[name]
+        const spec = clashRuleSets[name.replace(/-cdn$/, '')]
+        // Only the personal-rules `.list` artefacts have split counterparts; a
+        // custom preset may reuse the name for a different file.
+        if (!provider || !spec || !Array.isArray(spec.parts) || !spec.parts.length
+            || typeof provider.url !== 'string' || !/\.list$/i.test(provider.url)) {
+            splitRules.push(rule)
+            continue
+        }
+        for (const part of spec.parts) {
+            const extension = part.format === 'text' ? 'list' : part.format
+            const partName = `${name}-${part.name}`
+            providers[partName] = {
+                ...provider,
+                behavior: part.behavior,
+                format: part.format,
+                path: `./ruleset/${partName}.${extension}`,
+                url: provider.url.replace(/([^/]+)\.list$/i, (match, stem) => `parts/${stem}.${part.name}.${extension}`)
+            }
+            const params = Array.isArray(part.params) && part.params.length ? `,${part.params.join(',')}` : ''
+            splitRules.push(`RULE-SET,${partName},${action}${params}`)
+        }
+        replaced.add(name)
+        changed = true
+    }
+    if (!changed) return { rules, providers: ruleProviders }
+    // The classical provider of a split rule-set is dropped: mihomo downloads
+    // every registered provider, so keeping it would fetch the whole `.list`
+    // next to the much smaller parts.
+    for (const [name, provider] of Object.entries(ruleProviders)) {
+        if (replaced.has(name) || name in providers) continue
+        providers[name] = provider
+    }
+    return { rules: splitRules, providers }
 }
 
 function clashDnsConfig(target, rules, ruleProviders, proxyGroups) {

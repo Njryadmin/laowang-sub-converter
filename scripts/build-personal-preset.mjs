@@ -84,8 +84,40 @@ const providerUrl = (name, cdn) => cdn
     ? `https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}/dist/rules/${name}.list`
     : `https://raw.githubusercontent.com/${REPO}/${BRANCH}/dist/rules/${name}.list`
 
+// mihomo-only split artefacts. personal-rules publishes every mixed rule-set
+// (domains + IP ranges + keyword / process rules) in smaller parts next to the
+// classical `.list`; the mihomo family loads those binaries instead of the
+// text. The split parts carry the same routing target, so the routing result
+// does not change - only the download size and the lookup cost.
+//
+// `ipcidr-nr` keeps the `no-resolve` parameter: mihomo resolves the
+// destination before matching a rule-provider unless the RULE-SET says
+// `no-resolve`, which is what the classical `IP-CIDR,…,no-resolve` rules mean.
+//
+// Splitting is only worth it for sets that are large enough; for small ones
+// the extra providers cost more than the saved bytes.
+const SPLIT_MIN_BYTES = 64 * 1024
+const SPLIT_PARTS = [
+    { name: 'domain', file: '.domain.mrs', behavior: 'domain', format: 'mrs' },
+    { name: 'ipcidr', file: '.ipcidr.mrs', behavior: 'ipcidr', format: 'mrs' },
+    { name: 'ipcidr-nr', file: '.ipcidr-nr.mrs', behavior: 'ipcidr', format: 'mrs', params: ['no-resolve'] },
+    { name: 'rest', file: '.rest.list', behavior: 'classical', format: 'text' }
+]
+
+const splitParts = name => {
+    const rulesDir = path.join(sourceRoot, 'dist', 'rules')
+    const listPath = path.join(rulesDir, `${name}.list`)
+    if (!fs.existsSync(listPath)) return null
+    if (fs.statSync(listPath).size < SPLIT_MIN_BYTES) return null
+    const parts = SPLIT_PARTS
+        .filter(part => fs.existsSync(path.join(rulesDir, 'parts', `${name}${part.file}`)))
+        .map(({ name, behavior, format, params }) => (params ? { name, behavior, format, params } : { name, behavior, format }))
+    return parts.length ? parts : null
+}
+
 const ruleProviders = {}
 const rules = []
+const clashRuleSets = {}
 for (const rule of policy.rules || []) {
     if (rule.provider) {
         const name = rule.provider
@@ -102,6 +134,8 @@ for (const rule of policy.rules || []) {
             }
             rules.push(`RULE-SET,${variant},${policyName}`)
         }
+        const parts = splitParts(name)
+        if (parts) clashRuleSets[name] = { parts }
     } else if (rule.geoip) {
         rules.push(`GEOIP,${rule.geoip},${displayName(rule.policy)}`)
     } else if (rule.raw) {
@@ -135,7 +169,8 @@ const presets = {
         nodeFilter: NODE_FILTER,
         groups,
         ruleProviders,
-        rules
+        rules,
+        ...(Object.keys(clashRuleSets).length ? { clashRuleSets } : {})
     }
 }
 
